@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Uplinx
+GenericName=VPN client
+GenericName[ru]=VPN-клиент
+Comment=Connect through VLESS, VMess, Trojan, Shadowsocks and more
+Comment[ru]=Подключение через VLESS, VMess, Trojan, Shadowsocks и другие
+Exec=uplinx %u
+Icon=uplinx
+Terminal=false
+Categories=Network;
+Keywords=vpn;proxy;xray;sing-box;vless;
+MimeType=x-scheme-handler/uplinx;

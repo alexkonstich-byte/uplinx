@@ -27,6 +27,7 @@ pub fn from_clipboard() -> Vec<String> {
 }
 
 /// Grabs the whole virtual screen with GDI and looks for codes.
+#[cfg(windows)]
 pub fn from_screen() -> Vec<String> {
     use windows_sys::Win32::Graphics::Gdi::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -55,6 +56,29 @@ pub fn from_screen() -> Vec<String> {
         // BGRA
         decode_luma(w, h, |x, y| { let i = (y * w + x) * 4; ((px[i + 2] as u32 * 299 + px[i + 1] as u32 * 587 + px[i] as u32 * 114) / 1000) as u8 })
     }
+}
+
+/// Grabs the screen with the desktop's own tool (Wayland allows nothing else) and looks for codes.
+#[cfg(not(windows))]
+pub fn from_screen() -> Vec<String> {
+    let f = std::env::temp_dir().join(format!("uplinx-screen-{}.png", std::process::id()));
+    let p = f.to_string_lossy().to_string();
+    let tries: [(&str, Vec<&str>); 4] = [
+        ("grim", vec![p.as_str()]),
+        ("spectacle", vec!["-b", "-n", "-f", "-o", p.as_str()]),
+        ("gnome-screenshot", vec!["-f", p.as_str()]),
+        ("import", vec!["-window", "root", p.as_str()]),
+    ];
+    for (cmd, args) in tries {
+        if std::process::Command::new(cmd).args(&args).output().is_ok_and(|o| o.status.success()) && f.exists() { break; }
+    }
+    let found = std::fs::read(&f).ok().and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+        let g = img.to_luma8();
+        let (w, h) = (g.width() as usize, g.height() as usize);
+        decode_luma(w, h, |x, y| g.get_pixel(x as u32, y as u32)[0])
+    }).unwrap_or_default();
+    let _ = std::fs::remove_file(&f);
+    found
 }
 
 /// QR image (as RGBA pixels + size) for sharing a server link.

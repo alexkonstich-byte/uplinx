@@ -306,6 +306,49 @@ fn version_compare() {
 }
 
 #[test]
+fn update_assets_and_checksums() {
+    use crate::core::update::{info, sum_for};
+    let names = ["SHA256SUMS.txt", "Uplinx-2.4.0-portable-win64.zip", "Uplinx-2.4.0-win64.exe", "Uplinx-2.4.0.msi",
+                 "uplinx-2.4.0-1-x86_64.pkg.tar.zst", "uplinx-2.4.0-linux-x86_64"];
+    let assets: Vec<serde_json::Value> = names.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://x/{n}") })).collect();
+    let u = info(&serde_json::json!({ "tag_name": "v2.4.0", "assets": assets }));
+    assert_eq!(u.version, "2.4.0");
+    if cfg!(windows) { assert_eq!(u.exe.as_deref(), Some("https://x/Uplinx-2.4.0-win64.exe")); }
+    else { assert_eq!(u.exe.as_deref(), Some("https://x/uplinx-2.4.0-linux-x86_64")); }
+    assert_eq!(u.pkg.as_deref(), Some("https://x/uplinx-2.4.0-1-x86_64.pkg.tar.zst"));
+    assert_eq!(u.msi.as_deref(), Some("https://x/Uplinx-2.4.0.msi"));
+    assert_eq!(u.sums.as_deref(), Some("https://x/SHA256SUMS.txt"));
+    let sums = "AB12  Uplinx-2.4.0.msi\ncd34 *uplinx-2.4.0-linux-x86_64\nef56  Uplinx-2.4.0-win64.exe\n";
+    assert_eq!(sum_for(sums, "Uplinx-2.4.0-win64.exe").as_deref(), Some("ef56"));
+    assert_eq!(sum_for(sums, "uplinx-2.4.0-linux-x86_64").as_deref(), Some("cd34"));
+    assert_eq!(sum_for(sums, "Uplinx-2.4.0.msi").as_deref(), Some("ab12"));
+    assert_eq!(sum_for(sums, "Uplinx.exe"), None);
+}
+
+/// The in-place update renames the program while it runs, then puts the new file in its place.
+#[test]
+fn update_swaps_a_running_program() {
+    let dir = std::env::temp_dir().join(format!("uplinx-swap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (src, args): (&str, &[&str]) = if cfg!(windows) { (r"C:\Windows\System32\PING.EXE", &["-n", "6", "127.0.0.1"]) } else { ("/bin/sleep", &["5"]) };
+    let target = dir.join(if cfg!(windows) { "app.exe" } else { "app" });
+    std::fs::copy(src, &target).unwrap();
+    let mut running = std::process::Command::new(&target).args(args).stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let new = dir.join("app.new");
+    std::fs::write(&new, b"new version").unwrap();
+    crate::core::update::swap(&new, &target).unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"new version");
+    assert!(!new.exists());
+    assert!(dir.join(format!("{}.old", target.file_name().unwrap().to_string_lossy())).exists());
+    assert!(running.try_wait().unwrap().is_none(), "the old program keeps running");
+    let _ = running.kill();
+    let _ = running.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn friendly_errors() {
     assert_eq!(crate::core::errors::explain("listen tcp 127.0.0.1:10808: bind: Only one usage of each socket address").title, "Port already in use");
     assert_eq!(crate::core::errors::explain("dial tcp: i/o timeout").title, "Server not responding");

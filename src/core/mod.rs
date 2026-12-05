@@ -13,13 +13,31 @@ pub mod xray;
 
 use crate::state::{core_dir, home};
 use std::io::{BufRead, BufReader, Read};
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Runs a helper without flashing a console window (Windows); nothing to do elsewhere.
+pub(crate) trait NoWindow { fn no_window(&mut self) -> &mut Self; }
+impl NoWindow for Command {
+    fn no_window(&mut self) -> &mut Self {
+        #[cfg(windows)] { use std::os::windows::process::CommandExt; self.creation_flags(CREATE_NO_WINDOW); }
+        self
+    }
+}
+
+/// File name of a program on this system ("xray" → "xray.exe" on Windows).
+pub fn exe_name(base: &str) -> String { if cfg!(windows) { format!("{base}.exe") } else { base.to_string() } }
+
+/// Marks a downloaded program as executable (Unix).
+pub fn make_executable(p: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755))?; }
+    let _ = p;
+    Ok(())
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status { Stopped, Preparing(String, Option<f32>), Starting, Running(i64), Failed(String) }
@@ -52,7 +70,7 @@ pub struct Core {
 /// Error text of a download the user cancelled (not shown as a failure).
 pub const CANCELLED: &str = "cancelled";
 
-pub fn xray_exe() -> PathBuf { core_dir().join("xray.exe") }
+pub fn xray_exe() -> PathBuf { core_dir().join(exe_name("xray")) }
 fn pid_file() -> PathBuf { home().join("xray.pid") }
 
 pub fn http_agent() -> ureq::Agent {
@@ -113,17 +131,22 @@ impl Core {
         let r = (|| -> anyhow::Result<()> {
             if force || !self.has_core() {
                 anyhow::ensure!(!self.is_running(), "Disconnect before updating the core");
-                let zip = self.download("https://github.com/XTLS/Xray-core/releases/latest/download/Xray-windows-64.zip", "Xray core")?;
+                let asset = if cfg!(windows) { "Xray-windows-64.zip" } else if cfg!(target_arch = "aarch64") { "Xray-linux-arm64-v8a.zip" } else { "Xray-linux-64.zip" };
+                let zip = self.download(&format!("https://github.com/XTLS/Xray-core/releases/latest/download/{asset}"), "Xray core")?;
                 let mut ar = zip::ZipArchive::new(std::io::Cursor::new(zip))?;
                 for i in 0..ar.len() {
                     let mut f = ar.by_index(i)?;
                     let name = f.name().rsplit('/').next().unwrap_or("").to_string();
-                    let wanted = name == "xray.exe" || (name.ends_with(".dat") && (!geo_runetfreedom || !core_dir().join(&name).exists()));
+                    let wanted = name == exe_name("xray") || (name.ends_with(".dat") && (!geo_runetfreedom || !core_dir().join(&name).exists()));
                     if !wanted { continue; }
                     let mut data = vec![];
                     f.read_to_end(&mut data)?;
-                    std::fs::write(core_dir().join(&name), data)?;
+                    let target = core_dir().join(&name);
+                    let tmp = target.with_extension("part");
+                    std::fs::write(&tmp, data)?;
+                    std::fs::rename(&tmp, &target)?; // on Linux a running probe keeps the old file
                 }
+                make_executable(&xray_exe())?;
                 self.log('I', format!("Xray installed to {}", core_dir().display()));
             }
             let marker = core_dir().join(".geo-runetfreedom");
@@ -152,7 +175,7 @@ impl Core {
 
     pub fn singbox_version(&self) -> Option<String> {
         if !singbox::installed() { return None; }
-        let out = Command::new(singbox::exe()).arg("version").creation_flags(CREATE_NO_WINDOW).output().ok()?;
+        let out = Command::new(singbox::exe()).arg("version").no_window().output().ok()?;
         String::from_utf8_lossy(&out.stdout).lines().next()?.split_whitespace().last().map(str::to_string)
     }
 
@@ -171,7 +194,7 @@ impl Core {
 
     pub fn version(&self) -> Option<String> {
         if !self.has_core() { return None; }
-        let out = Command::new(xray_exe()).arg("version").creation_flags(CREATE_NO_WINDOW).output().ok()?;
+        let out = Command::new(xray_exe()).arg("version").no_window().output().ok()?;
         String::from_utf8_lossy(&out.stdout).split_whitespace().nth(1).map(str::to_string)
     }
 
@@ -179,7 +202,7 @@ impl Core {
 
     fn cmd(&self, e: Engine, args: &[&str]) -> Command {
         let mut c = Command::new(e.exe());
-        c.args(args).current_dir(core_dir()).env("XRAY_LOCATION_ASSET", core_dir()).creation_flags(CREATE_NO_WINDOW);
+        c.args(args).current_dir(core_dir()).env("XRAY_LOCATION_ASSET", core_dir()).no_window();
         c
     }
 
@@ -266,8 +289,14 @@ impl Core {
         let Ok(pid) = std::fs::read_to_string(pid_file()) else { return };
         let pid = pid.trim();
         // only our own core with that pid
+        #[cfg(windows)]
         for image in ["xray.exe", "sing-box.exe"] {
-            let _ = Command::new("taskkill").args(["/F", "/FI", &format!("PID eq {pid}"), "/FI", &format!("IMAGENAME eq {image}")]).creation_flags(CREATE_NO_WINDOW).output();
+            let _ = Command::new("taskkill").args(["/F", "/FI", &format!("PID eq {pid}"), "/FI", &format!("IMAGENAME eq {image}")]).no_window().output();
+        }
+        #[cfg(unix)]
+        if let Ok(n) = pid.parse::<i32>() {
+            let name = std::fs::read_to_string(format!("/proc/{n}/comm")).unwrap_or_default();
+            if ["xray", "sing-box"].contains(&name.trim()) { unsafe { libc::kill(n, libc::SIGKILL); } }
         }
         let _ = std::fs::remove_file(pid_file());
     }

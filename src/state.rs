@@ -1,4 +1,4 @@
-//! Storage: %APPDATA%\Uplinx\state.json (or $UPLINX_HOME). Atomic writes.
+//! Storage: %APPDATA%\Uplinx\state.json on Windows, ~/.config/uplinx/state.json on Linux (or $UPLINX_HOME). Atomic writes.
 
 use crate::model::AppState;
 use std::path::PathBuf;
@@ -7,7 +7,12 @@ pub fn home() -> PathBuf {
     static H: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     H.get_or_init(|| {
         let h = std::env::var("UPLINX_HOME").map(PathBuf::from).unwrap_or_else(|_| {
-            std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(".")).join("Uplinx")
+            if cfg!(windows) { std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(".")).join("Uplinx") }
+            else {
+                std::env::var("XDG_CONFIG_HOME").ok().filter(|v| !v.is_empty()).map(PathBuf::from)
+                    .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".config")))
+                    .unwrap_or_else(|| PathBuf::from(".")).join("uplinx")
+            }
         });
         let _ = std::fs::create_dir_all(h.join("core"));
         h

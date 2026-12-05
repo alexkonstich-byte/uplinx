@@ -502,7 +502,7 @@ export component HomePage inherits Rectangle {
             vertical-stretch: 1;
             interactive: !Nav.edit-layout; // dragging a tile must move the tile, not the page
             property <int> watch: root.added;
-            changed watch => { self.viewport-y = min(0px, self.height - self.content-height); }
+            changed watch => { self.content-y = min(0px, self.height - self.content-height); }
             content-height: grid.height + Ds.page;
             grid := Rectangle {
                 x: root.pad; y: Ds.s2; // room for the edit badges that sit on the tiles' corners

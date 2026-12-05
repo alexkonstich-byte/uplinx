@@ -1,25 +1,68 @@
-//! Material You colours: seed from the Windows accent (or the user's colour), scheme by material-colors.
+//! Material You colours: seed from the system accent (Windows, GNOME, KDE) (or the user's colour), scheme by material-colors.
 
 use crate::model::AppSettings;
 use crate::Theme;
 #[allow(unused_imports)]
 use material_colors::{color::Rgb, theme::ThemeBuilder};
 use slint::{Color, ComponentHandle};
-use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
+#[cfg(windows)]
 fn accent() -> Option<u32> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey("Software\\Microsoft\\Windows\\DWM").ok()?;
     let abgr: u32 = k.get_value("AccentColor").ok()?;
     let (r, g, b) = (abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF);
     Some((r << 16) | (g << 8) | b)
 }
 
+#[cfg(windows)]
 pub fn system_dark() -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize").ok()
         .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme").ok())
         .map(|v| v == 0)
         .unwrap_or(true)
+}
+
+
+#[cfg(not(windows))]
+fn read(cmd: &str, args: &[&str]) -> Option<String> {
+    let o = std::process::Command::new(cmd).args(args).output().ok()?;
+    let v = String::from_utf8_lossy(&o.stdout).trim().trim_matches('\'').to_string();
+    (o.status.success() && !v.is_empty()).then_some(v)
+}
+
+/// GNOME 47+ named accent, or KDE's "r,g,b".
+#[cfg(not(windows))]
+fn accent() -> Option<u32> {
+    if let Some(name) = read("gsettings", &["get", "org.gnome.desktop.interface", "accent-color"]) {
+        let rgb = match name.as_str() {
+            "blue" => 0x3584e4, "teal" => 0x2190a4, "green" => 0x3a944a, "yellow" => 0xc88800, "orange" => 0xed5b00,
+            "red" => 0xe62d42, "pink" => 0xd56199, "purple" => 0x9141ac, "slate" => 0x6f8396, _ => 0,
+        };
+        if rgb != 0 { return Some(rgb); }
+    }
+    for tool in ["kreadconfig6", "kreadconfig5"] {
+        if let Some(v) = read(tool, &["--file", "kdeglobals", "--group", "General", "--key", "AccentColor"]) {
+            let p: Vec<u32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            if p.len() >= 3 { return Some((p[0] << 16) | (p[1] << 8) | p[2]); }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn system_dark() -> bool {
+    if let Some(v) = read("gsettings", &["get", "org.gnome.desktop.interface", "color-scheme"]) {
+        if v == "prefer-dark" { return true; }
+        if v == "prefer-light" { return false; }
+    }
+    for tool in ["kreadconfig6", "kreadconfig5"] {
+        if let Some(v) = read(tool, &["--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"]) { return v.to_lowercase().contains("dark"); }
+    }
+    if let Some(v) = read("gsettings", &["get", "org.gnome.desktop.interface", "gtk-theme"]) { return v.to_lowercase().contains("dark"); }
+    true
 }
 
 fn c(rgb: Rgb) -> Color { Color::from_rgb_u8(rgb.red, rgb.green, rgb.blue) }

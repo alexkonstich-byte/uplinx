@@ -1,6 +1,6 @@
 [package]
 name = "uplinx"
-version = "2.3.3"
+version = "2.4.0"
 edition = "2024"
 description = "Uplinx Client"
 license = "MIT"
@@ -12,7 +12,6 @@ material-colors = "0.5.0"
 i-slint-core = { version = "=1.19.0", features = ["tr"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
-winreg = "0.56.0"
 anyhow = "1.0.104"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
@@ -21,12 +20,22 @@ flate2 = "1"
 serde_yaml = "0.9"
 ureq = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
-arboard = { version = "3", default-features = false, features = ["windows-sys", "image-data"] }
 rqrr = "0.9"
 regex-lite = "0.1"
 qrcode = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56.0"
+arboard = { version = "3", default-features = false, features = ["windows-sys", "image-data"] }
 windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_Controls_Dialogs", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
+ksni = "0.2"
+libc = "0.2"
+tar = { version = "0.4", default-features = false }
 
 [build-dependencies]
 slint-build = "1.19.0"

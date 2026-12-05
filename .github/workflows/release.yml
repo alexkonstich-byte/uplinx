@@ -11,6 +11,12 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # code signing runs only when the certificate secrets exist (Settings → Secrets → Actions):
+      # WINDOWS_CERT_PFX = base64 of the .pfx, WINDOWS_CERT_PASSWORD = its password
+      HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX != '' }}
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -23,7 +29,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ hashFiles('Cargo.lock') }}
+          key: cargo-win-${{ hashFiles('Cargo.lock') }}
 
       - name: Version
         id: v
@@ -34,6 +40,8 @@ jobs:
             $tag = "${{ github.ref_name }}".TrimStart('v')
             if ($tag -ne $v) { throw "Tag $tag does not match Cargo.toml version $v" }
           }
+          $pkg = (Select-String -Path packaging/arch/PKGBUILD -Pattern '^pkgver=(.+)').Matches[0].Groups[1].Value
+          if ($pkg -ne $v) { throw "PKGBUILD pkgver $pkg does not match Cargo.toml version $v" }
           "version=$v" >> $env:GITHUB_OUTPUT
 
       - name: Test
@@ -66,36 +74,134 @@ jobs:
       - name: Build
         run: cargo build --release --locked
 
+      - name: Certificate
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String("${{ secrets.WINDOWS_CERT_PFX }}"))
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          "SIGNTOOL=$($st.FullName)" >> $env:GITHUB_ENV
+
+      - name: Sign Uplinx.exe
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "${{ secrets.WINDOWS_CERT_PASSWORD }}" /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Uplinx" target/release/uplinx.exe
+          if ($LASTEXITCODE -ne 0) { throw "signing failed" }
+
       - name: MSI
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
           New-Item -ItemType Directory -Force dist | Out-Null
           wix build packaging/uplinx.wxs -arch x64 -d Version=${{ steps.v.outputs.version }} -o dist/Uplinx-${{ steps.v.outputs.version }}.msi
+          Remove-Item dist/*.wixpdb -ErrorAction SilentlyContinue
 
-      - name: Portable zip
+      - name: Sign MSI
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "${{ secrets.WINDOWS_CERT_PASSWORD }}" /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "Uplinx" dist/Uplinx-${{ steps.v.outputs.version }}.msi
+          if ($LASTEXITCODE -ne 0) { throw "signing failed" }
+          Remove-Item "$env:RUNNER_TEMP\cert.pfx"
+
+      - name: Program file and portable zip
         shell: pwsh
         run: |
           $v = "${{ steps.v.outputs.version }}"
+          # the bare program: what the in-app updater swaps in
+          Copy-Item target/release/uplinx.exe "dist/Uplinx-$v-win64.exe"
           $dir = "dist/portable/Uplinx"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item target/release/uplinx.exe "$dir/Uplinx.exe"
-          Set-Content "$dir/portable.txt" "Settings are kept in %APPDATA%\Uplinx. Delete this file to stop self-updating as a portable copy."
+          Set-Content "$dir/portable.txt" "Settings are kept in %APPDATA%\Uplinx."
           Compress-Archive -Path $dir -DestinationPath "dist/Uplinx-$v-portable-win64.zip" -Force
           Remove-Item -Recurse dist/portable
-          Remove-Item dist/*.wixpdb -ErrorAction SilentlyContinue
-          Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content dist/SHA256SUMS.txt
           Get-ChildItem dist
 
       - uses: actions/upload-artifact@v5
         with:
-          name: uplinx-${{ steps.v.outputs.version }}
+          name: windows
+          path: dist/*
+
+  linux:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Packages
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git rust fontconfig libxkbcommon libxkbcommon-x11 wayland libx11 libxcursor libxrandr libxi libxcb dbus libcap polkit xdg-utils hicolor-icon-theme
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-arch-${{ hashFiles('Cargo.lock') }}
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Validate generated configs with the Linux cores
+        run: |
+          tmp=$(mktemp -d)
+          curl -sSL -o $tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          (cd $tmp && bsdtar -xf xray.zip)
+          tag=$(curl -sSI https://github.com/SagerNet/sing-box/releases/latest | grep -i '^location:' | sed 's#.*/v##' | tr -d '\r')
+          curl -sSL https://github.com/SagerNet/sing-box/releases/download/v$tag/sing-box-$tag-linux-amd64.tar.gz | tar -xz -C $tmp
+          export XRAY_LOCATION_ASSET=$tmp
+          bad=0
+          for f in target/xray-configs/*.json; do $tmp/xray run -test -c "$f" >/dev/null || { echo "xray rejected $f"; bad=$((bad+1)); }; done
+          for f in target/singbox-configs/*.json; do $tmp/sing-box-$tag-linux-amd64/sing-box check -c "$f" || { echo "sing-box rejected $f"; bad=$((bad+1)); }; done
+          [ $bad -eq 0 ]
+
+      - name: Arch package
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          cp -r ~/.cargo /home/builder/.cargo 2>/dev/null || true
+          chown -R builder /home/builder
+          sudo -u builder env UPLINX_SRC="$GITHUB_WORKSPACE" bash -c 'cd "$UPLINX_SRC/packaging/arch" && makepkg -f --noconfirm'
+          v=$(grep '^version = ' Cargo.toml | head -1 | cut -d'"' -f2)
+          mkdir -p dist
+          cp packaging/arch/uplinx-*-x86_64.pkg.tar.zst dist/
+          cp target/release/uplinx "dist/uplinx-$v-linux-x86_64"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux
+          path: dist/*
+
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: uplinx-${{ needs.windows.outputs.version }}
           path: dist/*
 
       - name: Publish release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          name: Uplinx ${{ steps.v.outputs.version }}
+          name: Uplinx ${{ needs.windows.outputs.version }}
           body_path: RELEASE_NOTES.md
           files: dist/*

@@ -1,8 +1,6 @@
 //! Small Windows bits: tray icon + notifications, autostart, deep links, admin, single instance, memory trim.
 
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::windows::process::CommandExt;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -67,32 +65,10 @@ pub fn register_integration() {
 
 // ------------------------------------------------------------------ single instance
 
-fn instance_port() -> u16 { std::env::var("UPLINX_INSTANCE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47821) }
-
-/// Ok(listener) when we are the first instance; Err(()) after forwarding args to the running one.
-/// The running instance must confirm it showed itself. One that doesn't (stuck, or an old version left over
-/// from an install) is closed and this one starts instead: launching Uplinx must never do nothing.
-pub fn single_instance(args: &[String]) -> Result<Option<TcpListener>, ()> {
-    let port = instance_port();
-    let addr = std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    for attempt in 0..3 {
-        if let Ok(l) = TcpListener::bind(addr) { return Ok(Some(l)); }
-        let Ok(mut s) = TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(2)) else { return Ok(None) };
-        let msg = if args.is_empty() { "--show".to_string() } else { args.join("\n") };
-        let _ = writeln!(s, "{msg}");
-        let _ = s.shutdown(std::net::Shutdown::Write);
-        let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(4)));
-        let mut ack = String::new();
-        if BufReader::new(&s).read_line(&mut ack).is_ok() && ack.trim() == "ok" { return Err(()); }
-        drop(s);
-        if attempt == 0 { close_listener(port); }
-        std::thread::sleep(std::time::Duration::from_millis(700));
-    }
-    Ok(None) // still taken: run without the single-instance listener rather than not at all
-}
+pub use crate::instance::{listen_instances, single_instance};
 
 /// Closes the Uplinx process that holds the instance port (only an Uplinx.exe, never anything else).
-fn close_listener(port: u16) {
+pub fn close_listener(port: u16) {
     let Ok(out) = std::process::Command::new("netstat").args(["-ano", "-p", "TCP"]).creation_flags(CREATE_NO_WINDOW).output() else { return };
     let me = std::process::id().to_string();
     let local = format!("127.0.0.1:{port}");
@@ -105,18 +81,6 @@ fn close_listener(port: u16) {
                 .creation_flags(CREATE_NO_WINDOW).output();
         }
     }
-}
-
-/// Runs `on` for every later launch with its arguments and a function that confirms back to it.
-/// `on` calls the confirmation once the window is really shown; if it never runs, the launch takes over.
-pub fn listen_instances(l: TcpListener, on: impl Fn(Vec<String>, Box<dyn FnOnce() + Send>) + Send + 'static) {
-    std::thread::spawn(move || {
-        for s in l.incoming().flatten() {
-            let lines: Vec<String> = BufReader::new(&s).lines().map_while(Result::ok).filter(|x| !x.is_empty()).collect();
-            let mut reply = s;
-            on(lines, Box::new(move || { let _ = writeln!(reply, "ok"); }));
-        }
-    });
 }
 
 // ------------------------------------------------------------------ tray
@@ -418,3 +382,36 @@ pub fn file_icon(path: &str) -> Option<(Vec<u8>, u32)> {
         result
     }
 }
+
+// ------------------------------------------------------------------ time, network, processes
+
+/// Seconds to add to UTC for local time, daylight saving included.
+pub fn utc_offset_secs() -> i64 {
+    #[repr(C)] struct Tz { bias: i32, _rest: [u8; 168] }
+    #[link(name = "kernel32")] unsafe extern "system" { fn GetTimeZoneInformation(tz: *mut Tz) -> u32; }
+    let mut tz = Tz { bias: 0, _rest: [0; 168] };
+    let r = unsafe { GetTimeZoneInformation(&mut tz) };
+    let dst = if r == 2 { i32::from_le_bytes([tz._rest[164], tz._rest[165], tz._rest[166], tz._rest[167]]) } else { 0 };
+    -(tz.bias as i64 + dst as i64) * 60
+}
+
+/// Blocks until the machine's IP addresses change.
+pub fn wait_net_change() {
+    #[link(name = "iphlpapi")]
+    unsafe extern "system" { fn NotifyAddrChange(handle: *mut std::ffi::c_void, overlapped: *const std::ffi::c_void) -> u32; }
+    unsafe { NotifyAddrChange(std::ptr::null_mut(), std::ptr::null()); }
+}
+
+/// Waits (at most `secs`) for a process to exit.
+pub fn wait_pid(pid: u32, secs: u32) {
+    use windows_sys::Win32::System::Threading::*;
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if h.is_null() { return; }
+        WaitForSingleObject(h, secs * 1000);
+        CloseHandle(h);
+    }
+}
+
+/// Windows always has a notification area.
+pub fn tray_available() -> bool { true }

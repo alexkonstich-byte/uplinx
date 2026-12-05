@@ -471,7 +471,7 @@ export component SettingsPage inherits Rectangle {
             Section {
                 title: @tr("Appearance");
                 Row { title: @tr("Theme"); Segmented { width: 330px; options: [@tr("System"), @tr("Light"), @tr("Dark")]; index: Ui.settings.theme-mode; picked(i) => { Logic.set-int("theme-mode", i); } } }
-                Row { title: @tr("Colours"); Segmented { width: 330px; options: [@tr("Windows accent"), @tr("Custom colour")]; index: Ui.settings.color-source; picked(i) => { Logic.set-int("color-source", i); } } }
+                Row { title: @tr("Colours"); Segmented { width: 330px; options: [Ui.linux ? @tr("System accent") : @tr("Windows accent"), @tr("Custom colour")]; index: Ui.settings.color-source; picked(i) => { Logic.set-int("color-source", i); } } }
                 if Ui.settings.color-source == 1: Row {
                     title: @tr("Colour");
                     HorizontalLayout {
@@ -491,7 +491,7 @@ export component SettingsPage inherits Rectangle {
 
             Section {
                 title: @tr("Connection");
-                Row { title: @tr("Mode"); subtitle: @tr("TUN captures all apps and needs administrator rights"); Segmented { width: 330px; options: [@tr("System proxy"), "TUN"]; index: Ui.settings.connect-mode; picked(i) => { Logic.set-connect-mode(i); } } }
+                Row { title: @tr("Mode"); subtitle: Ui.linux ? @tr("TUN captures all apps and needs a one-time permission") : @tr("TUN captures all apps and needs administrator rights"); Segmented { width: 330px; options: [@tr("System proxy"), "TUN"]; index: Ui.settings.connect-mode; picked(i) => { Logic.set-connect-mode(i); } } }
                 Row { title: @tr("SOCKS port"); SmallField { value: Ui.settings.socks-port; commit(t) => { return Logic.set-text("socks-port", t); } } }
                 Row { title: @tr("HTTP port"); SmallField { value: Ui.settings.http-port; commit(t) => { return Logic.set-text("http-port", t); } } }
                 Row { title: @tr("Allow LAN connections"); subtitle: @tr("Other devices in your network can use this proxy"); Switch { checked: Ui.settings.allow-lan; toggled(v) => { Logic.set-bool("allow-lan", v); } } }
@@ -538,7 +538,7 @@ export component SettingsPage inherits Rectangle {
 
             Section {
                 title: @tr("System");
-                Row { title: @tr("Start with Windows"); Switch { checked: Ui.settings.autostart; toggled(v) => { Logic.set-bool("autostart", v); } } }
+                Row { title: Ui.linux ? @tr("Start with the system") : @tr("Start with Windows"); Switch { checked: Ui.settings.autostart; toggled(v) => { Logic.set-bool("autostart", v); } } }
                 Row { title: @tr("Connect on start"); Switch { checked: Ui.settings.auto-connect; toggled(v) => { Logic.set-bool("auto-connect", v); } } }
                 Row { title: @tr("Close to tray"); subtitle: @tr("The close button keeps Uplinx running in the tray"); Switch { checked: Ui.settings.minimize-to-tray; toggled(v) => { Logic.set-bool("minimize-to-tray", v); } } }
                 Row { title: @tr("Check for updates"); subtitle: "Uplinx " + Ui.app-version; HorizontalLayout { spacing: Ds.s3;

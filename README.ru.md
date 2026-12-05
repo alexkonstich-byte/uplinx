@@ -4,7 +4,7 @@
 
 [English](README.md) · **Русский**
 
-Быстрый и лёгкий прокси-клиент для Windows в стиле **Material You 3 Expressive** на ядре **Xray-core**.
+Быстрый и лёгкий прокси-клиент для Windows и Linux в стиле **Material You 3 Expressive** на ядрах **Xray-core** и **sing-box**.
 Написан на Rust со [Slint](https://slint.dev): около **10 МБ памяти** и **0% CPU** в простое.
 
 <p>
@@ -18,9 +18,15 @@
 
 ## Скачать
 
-`Uplinx-<версия>.msi` или портативный `Uplinx-<версия>-portable-win64.zip` —
-в [релизах](https://github.com/alexkonstich-byte/uplinx/releases/latest).
-Установщику не нужны права администратора. Xray-core, гео-базы и Wintun скачиваются при первом подключении.
+В [релизах](https://github.com/alexkonstich-byte/uplinx/releases/latest):
+
+- **Windows:** `Uplinx-<версия>.msi` (права администратора не нужны) или портативный `Uplinx-<версия>-portable-win64.zip`.
+- **Arch Linux:** `uplinx-<версия>-1-x86_64.pkg.tar.zst`, установка: `sudo pacman -U uplinx-*.pkg.tar.zst`,
+  или соберите сами через `makepkg -si` из [`packaging/arch`](packaging/arch/PKGBUILD).
+  Работает в X11 и Wayland. Для значка в трее в GNOME поставьте расширение AppIndicator.
+
+Xray-core, sing-box и гео-базы скачиваются при первом подключении. Обновления заменяют программу на месте:
+новая версия скачивается, сверяется с контрольными суммами релиза и подменяет старую (в Arch — через pacman).
 
 ## Возможности
 
@@ -53,9 +59,9 @@
 
 **Серверы.** Избранное сверху, сворачиваемые группы, поиск, сортировка по имени / пингу / недавним; новые серверы пингуются сразу.
 
-**А ещё:** цвета из акцента Windows или свои, светлая / тёмная тема, английский / русский, меню трея с серверами и режимами,
+**А ещё:** цвета из акцента системы или свои, светлая / тёмная тема, английский / русский, меню трея с серверами и режимами,
 уведомления, мини-окно, автозапуск, логи с поиском, паузой и экспортом, редактор серверов, QR-код сервера, подсказки,
-окно запоминает размер и положение, обновления из GitHub Releases (тихое обновление MSI или портативной версии).
+окно запоминает размер и положение, обновления на месте из GitHub Releases.
 
 **Горячие клавиши:** Ctrl+V импорт · Ctrl+N добавить · Ctrl+F поиск серверов · Ctrl+1…6 экраны · F5 проверить / обновить · Esc закрыть.
 
@@ -66,4 +72,7 @@ cargo test --release
 cargo build --release
 ```
 
-Workflow релиза (`.github/workflows/release.yml`) собирает MSI (WiX) и портативный zip на каждый тег `v*`.
+Для сборки в Linux нужны dev-файлы `fontconfig`, `libxkbcommon`, `wayland`, `libx11` и `dbus`.
+
+Workflow релиза (`.github/workflows/release.yml`) собирает MSI (WiX), портативный zip и пакет для Arch на каждый тег `v*`.
+Если заданы секреты `WINDOWS_CERT_PFX` (.pfx в base64) и `WINDOWS_CERT_PASSWORD`, он подписывает `Uplinx.exe` и MSI.

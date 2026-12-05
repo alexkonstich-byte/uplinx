@@ -1,0 +1,43 @@
+# Maintainer: alexkonstich-byte
+# Builds Uplinx from the release tag. CI builds from the checked-out tree instead (UPLINX_SRC=<repo>).
+pkgname=uplinx
+pkgver=2.4.0
+pkgrel=1
+pkgdesc="VPN client for VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard on Xray and sing-box"
+arch=('x86_64')
+url="https://github.com/alexkonstich-byte/uplinx"
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'fontconfig' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libx11' 'libxcursor' 'libxrandr' 'libxi' 'libxcb'
+         'dbus' 'libcap' 'polkit' 'xdg-utils' 'hicolor-icon-theme')
+optdepends=('libnotify: desktop notifications'
+            'zenity: file dialogs (GNOME and others)'
+            'kdialog: file dialogs on KDE'
+            'gnome-shell-extension-appindicator: tray icon on GNOME'
+            'grim: QR codes from the screen on wlroots compositors'
+            'gnome-screenshot: QR codes from the screen on GNOME')
+makedepends=('cargo')
+options=('!lto' '!debug')
+
+if [[ -n "$UPLINX_SRC" ]]; then
+  source=()
+  sha256sums=()
+else
+  source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+  sha256sums=('SKIP')
+fi
+
+_src() { if [[ -n "$UPLINX_SRC" ]]; then echo "$UPLINX_SRC"; else echo "$srcdir/$pkgname-$pkgver"; fi; }
+
+build() {
+  cd "$(_src)"
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$(_src)/target}"
+  cargo build --release --locked
+}
+
+package() {
+  cd "$(_src)"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/uplinx" "$pkgdir/usr/bin/uplinx"
+  install -Dm644 packaging/arch/uplinx.desktop "$pkgdir/usr/share/applications/uplinx.desktop"
+  install -Dm644 assets/uplinx-512.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/uplinx.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

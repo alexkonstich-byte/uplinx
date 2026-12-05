@@ -6,7 +6,7 @@ use crate::state::core_dir;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-pub fn exe() -> PathBuf { core_dir().join("sing-box.exe") }
+pub fn exe() -> PathBuf { core_dir().join(super::exe_name("sing-box")) }
 pub fn installed() -> bool { exe().exists() }
 
 /// Latest release tag via the /releases/latest redirect (no API call, so no rate limit).
@@ -22,10 +22,12 @@ pub fn latest_version() -> anyhow::Result<String> {
 
 pub fn download_url(version: &str) -> String {
     let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
-    format!("https://github.com/SagerNet/sing-box/releases/download/v{version}/sing-box-{version}-windows-{arch}.zip")
+    let (os, ext) = if cfg!(windows) { ("windows", "zip") } else { ("linux", "tar.gz") };
+    format!("https://github.com/SagerNet/sing-box/releases/download/v{version}/sing-box-{version}-{os}-{arch}.{ext}")
 }
 
 /// Unpacks sing-box.exe (and any DLL next to it) from the release zip into the core folder.
+#[cfg(windows)]
 pub fn unpack(zip: Vec<u8>) -> anyhow::Result<()> {
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(zip))?;
     let mut found = false;
@@ -41,6 +43,27 @@ pub fn unpack(zip: Vec<u8>) -> anyhow::Result<()> {
     }
     anyhow::ensure!(found, "sing-box.exe not found in the release");
     Ok(())
+}
+
+/// Unpacks the sing-box binary from the release tarball into the core folder.
+#[cfg(not(windows))]
+pub fn unpack(tgz: Vec<u8>) -> anyhow::Result<()> {
+    let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(std::io::Cursor::new(tgz)));
+    for e in ar.entries()? {
+        let mut e = e?;
+        let path = e.path()?.to_path_buf();
+        if path.file_name().is_some_and(|n| n == "sing-box") && e.header().entry_type().is_file() {
+            let mut data = vec![];
+            std::io::Read::read_to_end(&mut e, &mut data)?;
+            let target = exe();
+            let tmp = target.with_extension("new");
+            std::fs::write(&tmp, data)?;
+            super::make_executable(&tmp)?;
+            std::fs::rename(&tmp, &target)?; // a running copy keeps its old file
+            return Ok(());
+        }
+    }
+    anyhow::bail!("sing-box not found in the release")
 }
 
 /// Can sing-box run this server the way Xray would?

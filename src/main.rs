@@ -12,6 +12,9 @@ mod qr;
 mod state;
 mod theme;
 mod view;
+mod instance;
+// the platform layer: win.rs on Windows, linux.rs (same functions) on Linux
+#[cfg_attr(not(windows), path = "linux.rs")]
 mod win;
 #[cfg(test)]
 mod tests;
@@ -61,6 +64,8 @@ impl Shell {
     }
 
     fn hide_to_tray(&self) {
+        // no tray to come back from (e.g. GNOME without the AppIndicator extension): just minimise
+        if !win::tray_available() { self.w.window().set_minimized(true); return; }
         self.save_geometry();
         let _ = self.w.hide();
         self.hidden.set(true);
@@ -187,7 +192,13 @@ impl Shell {
 }
 
 fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // started by the updater: let the old copy finish exiting before taking over
+    if let Some(i) = args.iter().position(|a| a == "--wait-pid") {
+        if let Some(pid) = args.get(i + 1).and_then(|p| p.parse().ok()) { win::wait_pid(pid, 30); }
+        args.drain(i..(i + 2).min(args.len()));
+    }
+    core::update::cleanup();
     let listener = match win::single_instance(&args) { Ok(l) => l, Err(()) => return Ok(()) };
 
     let app = App::new();
@@ -199,6 +210,7 @@ fn main() -> anyhow::Result<()> {
     apply_language(&st.settings.language); // needs the Slint context the first window creates
     theme::apply(&w, &mini, &st.settings);
     w.global::<Ui>().set_app_version(core::update::VERSION.into());
+    w.global::<Ui>().set_linux(cfg!(target_os = "linux"));
 
     let sh = Rc::new(Shell { w: w.clone_strong(), mini: mini.clone_strong(), app: app.clone(), view: Default::default(), msg: Default::default(),
         last_rev: Default::default(), hidden: Default::default(), clip: Default::default(), clip_seen: Default::default(),
@@ -303,7 +315,17 @@ fn main() -> anyhow::Result<()> {
     }
     // nothing connects before the first-start notice was accepted
     if st.settings.disclaimer_accepted && (args.iter().any(|a| a == "--connect") || st.settings.auto_connect) { app.connect(); }
-    if args.iter().any(|a| a == "--minimized") { sh.hidden.set(true); } else {
+    if args.iter().any(|a| a == "--minimized") {
+        sh.hidden.set(true);
+        // Linux: if no tray shows up, a window hidden at login could never be opened again
+        #[cfg(not(windows))]
+        {
+            let s = Rc::downgrade(&sh);
+            slint::Timer::single_shot(std::time::Duration::from_secs(4), move || if let Some(s) = s.upgrade() {
+                if s.hidden.get() && !win::tray_available() { s.show_main(); s.w.window().set_minimized(true); }
+            });
+        }
+    } else {
         w.show()?;
         if st.settings.window_maximized { w.window().set_maximized(true); w.set_is_maximized(true); }
         if st.settings.disclaimer_accepted { sh.check_clipboard(); } // opened right after copying a link: offer it at once
@@ -551,7 +573,10 @@ fn wire(sh: &Rc<Shell>) {
     on!(on_dismiss_update, |s| { *s.app.update.lock().unwrap() = None; s.app.bump(); });
     on!(on_relaunch_admin, |s| {
         s.app.flags.need_admin.store(false, Relaxed);
+        #[cfg(windows)]
         if win::relaunch_as_admin("--connect") { s.quit(); } else { s.app.notify(t!("Administrator launch cancelled"), None); }
+        #[cfg(not(windows))]
+        { let a = s.app.clone(); std::thread::spawn(move || if win::grant_tun() { a.connect(); } else { a.notify(t!("Permission not given"), None); }); }
     });
     on!(on_install_amnezia, |s| { s.app.flags.need_amnezia.store(false, Relaxed); s.app.bump(); win::open_url("https://github.com/amnezia-vpn/amneziawg-windows-client/releases/latest"); });
 

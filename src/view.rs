@@ -514,14 +514,9 @@ fn ago(t: i64) -> String {
     if m < 1 { t!("just now") } else if m < 60 { t!("%1 min ago", m) } else if m < 1440 { t!("%1 h ago", m / 60) } else { t!("%1 d ago", m / 1440) }
 }
 
-fn local(ms: i64) -> (i64, i64, i64, i64, i64) {
+pub fn local(ms: i64) -> (i64, i64, i64, i64, i64) {
     // civil date from local time (offset from the system)
-    #[repr(C)] struct Tz { bias: i32, _rest: [u8; 168] }
-    #[link(name = "kernel32")] unsafe extern "system" { fn GetTimeZoneInformation(tz: *mut Tz) -> u32; }
-    let mut tz = Tz { bias: 0, _rest: [0; 168] };
-    let r = unsafe { GetTimeZoneInformation(&mut tz) };
-    let dst = if r == 2 { i32::from_le_bytes([tz._rest[164], tz._rest[165], tz._rest[166], tz._rest[167]]) } else { 0 };
-    let secs = ms / 1000 - (tz.bias as i64 + dst as i64) * 60;
+    let secs = ms / 1000 + crate::win::utc_offset_secs();
     let days = secs.div_euclid(86400);
     let rem = secs.rem_euclid(86400);
     let z = days + 719468; let era = z.div_euclid(146097); let doe = z - era * 146097;

@@ -1,13 +1,13 @@
 //! Real delay ("URL test") and speed test without touching the system: a throwaway Xray with one local
 //! HTTP inbound per server, outbounds bound to the physical adapter so another VPN can't fake results.
 
-use super::{xray, xray_exe, CREATE_NO_WINDOW};
+use crate::core::NoWindow;
+use super::{xray, xray_exe};
 use crate::model::{AppSettings, ProxyNode, SpeedResult, now_ms};
 use crate::state::{core_dir, home};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::net::TcpListener;
-use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -42,15 +42,36 @@ pub fn physical_interface_fresh() -> Option<String> { *PHYSICAL.lock().unwrap() 
 /// Adapter carrying the default route, skipping VPN/TUN adapters. Cached for a minute.
 pub fn physical_interface() -> Option<String> {
     if let Some((t, name)) = PHYSICAL.lock().unwrap().as_ref() { if t.elapsed() < Duration::from_secs(60) { return name.clone(); } }
+    let name = default_route_interface();
+    *PHYSICAL.lock().unwrap() = Some((Instant::now(), name.clone()));
+    name
+}
+
+#[cfg(windows)]
+fn default_route_interface() -> Option<String> {
     let ps = "Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue | Sort-Object RouteMetric | \
         ForEach-Object { Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue } | \
         Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'tun|tunnel|wintun|wireguard|tap|vpn|virtual' -and $_.Name -notmatch 'tun|vpn|xray|happ|uplinx' } | \
         Select-Object -First 1 -ExpandProperty Name";
-    let name = Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", ps]).creation_flags(CREATE_NO_WINDOW).output().ok()
+    Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", ps]).no_window().output().ok()
         .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().lines().last().map(|l| l.trim().to_string()))
-        .filter(|l| !l.is_empty() && !l.contains("Exception"));
-    *PHYSICAL.lock().unwrap() = Some((Instant::now(), name.clone()));
-    name
+        .filter(|l| !l.is_empty() && !l.contains("Exception"))
+}
+
+/// Lowest-metric default route in /proc/net/route that isn't a tunnel.
+#[cfg(not(windows))]
+fn default_route_interface() -> Option<String> {
+    let t = std::fs::read_to_string("/proc/net/route").ok()?;
+    let mut best: Option<(u32, String)> = None;
+    for l in t.lines().skip(1) {
+        let c: Vec<&str> = l.split_whitespace().collect();
+        if c.len() < 7 || c[1] != "00000000" || c[7..].first().is_some_and(|m| m != &"00000000") { continue; }
+        let (name, metric) = (c[0].to_string(), c[6].parse::<u32>().unwrap_or(u32::MAX));
+        let low = name.to_lowercase();
+        if ["tun", "wg", "tap", "vpn", "uplinx", "xray", "sing", "awg", "docker", "veth", "virbr"].iter().any(|x| low.contains(x)) { continue; }
+        if best.as_ref().is_none_or(|(m, _)| metric < *m) { best = Some((metric, name)); }
+    }
+    best.map(|b| b.1)
 }
 
 fn bind(mut o: Value, iface: &Option<String>) -> Value {
@@ -74,7 +95,7 @@ fn spawn(cfg: &Value) -> anyhow::Result<Throwaway> {
     let file = home().join(format!("probe-{}.json", uuid::Uuid::new_v4().simple()));
     std::fs::write(&file, cfg.to_string())?;
     let child = Command::new(xray_exe()).args(["run", "-c", &file.to_string_lossy()]).current_dir(core_dir())
-        .env("XRAY_LOCATION_ASSET", core_dir()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn()?;
+        .env("XRAY_LOCATION_ASSET", core_dir()).stdout(Stdio::null()).stderr(Stdio::null()).no_window().spawn()?;
     let mut t = Throwaway { child, file };
     std::thread::sleep(Duration::from_millis(700));
     anyhow::ensure!(t.child.try_wait()?.is_none(), "Xray didn't start");

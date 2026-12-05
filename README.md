@@ -4,7 +4,7 @@
 
 **English** · [Русский](README.ru.md)
 
-A fast, tiny proxy client for Windows in **Material You 3 Expressive**, powered by **Xray-core**.
+A fast, tiny proxy client for Windows and Linux in **Material You 3 Expressive**, powered by **Xray-core** and **sing-box**.
 Written in Rust with [Slint](https://slint.dev): about **10 MB of RAM** and **0% CPU** when idle.
 
 <p>
@@ -22,9 +22,15 @@ Written in Rust with [Slint](https://slint.dev): about **10 MB of RAM** and **0%
 
 ## Download
 
-Get `Uplinx-<version>.msi` or the portable `Uplinx-<version>-portable-win64.zip` from
-[Releases](https://github.com/alexkonstich-byte/uplinx/releases/latest).
-The installer doesn't need administrator rights. Xray-core, the geo databases and Wintun are downloaded on first connect.
+From [Releases](https://github.com/alexkonstich-byte/uplinx/releases/latest):
+
+- **Windows:** `Uplinx-<version>.msi` (no administrator rights needed) or the portable `Uplinx-<version>-portable-win64.zip`.
+- **Arch Linux:** `uplinx-<version>-1-x86_64.pkg.tar.zst`, installed with `sudo pacman -U uplinx-*.pkg.tar.zst`,
+  or build it yourself with `makepkg -si` from [`packaging/arch`](packaging/arch/PKGBUILD).
+  X11 and Wayland. For the tray icon on GNOME install the AppIndicator extension.
+
+Xray-core, sing-box and the geo databases are downloaded on first connect. Updates replace the program in place:
+the new version is downloaded, checked against the release checksums and swapped in (on Arch: through pacman).
 
 ## Features
 
@@ -57,9 +63,9 @@ servers, session, sites, speed test, usage. Drag, resize, add and remove them.
 
 **Servers.** Favourites on top, foldable groups, search, sorting by name / ping / recent; new servers are pinged right away.
 
-**And also:** Windows accent colours or your own, light / dark, English / Russian, a tray menu with servers and modes,
+**And also:** system accent colours or your own, light / dark, English / Russian, a tray menu with servers and modes,
 notifications, mini window, autostart, logs with search, pause and export, server editor, QR export, tooltips,
-the window remembers its size and place, updates from GitHub Releases (quiet MSI upgrade or portable self-update).
+the window remembers its size and place, in-place updates from GitHub Releases.
 
 **Shortcuts:** Ctrl+V import · Ctrl+N add · Ctrl+F search servers · Ctrl+1…6 screens · F5 test / update · Esc close.
 
@@ -70,7 +76,11 @@ cargo test --release
 cargo build --release
 ```
 
-The release workflow (`.github/workflows/release.yml`) builds the MSI with WiX and the portable zip on every `v*` tag.
+On Linux the build needs `fontconfig`, `libxkbcommon`, `wayland`, `libx11` and `dbus` development files.
+
+The release workflow (`.github/workflows/release.yml`) builds the MSI (WiX), the portable zip and the Arch package on every
+`v*` tag. With the `WINDOWS_CERT_PFX` (base64 of a .pfx) and `WINDOWS_CERT_PASSWORD` secrets set, it signs `Uplinx.exe`
+and the MSI.
 
 ## Credits
 

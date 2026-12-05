@@ -239,12 +239,10 @@ impl App {
         });
     }
 
-    /// TUN routes belong to one network: when Windows switches to another (Wi-Fi ↔ cable, new hotspot), reconnect.
+    /// TUN routes belong to one network: when the system switches to another (Wi-Fi ↔ cable, new hotspot), reconnect.
     fn watch_network(self: Arc<Self>) {
         spawn(move || loop {
-            #[link(name = "iphlpapi")]
-            unsafe extern "system" { fn NotifyAddrChange(handle: *mut std::ffi::c_void, overlapped: *const std::ffi::c_void) -> u32; }
-            unsafe { NotifyAddrChange(std::ptr::null_mut(), std::ptr::null()); } // blocks until addresses change
+            win::wait_net_change();
             if self.flags.quit.load(Relaxed) { break; }
             let s = self.settings();
             let Status::Running(t0) = self.status() else { continue };
@@ -340,6 +338,9 @@ impl App {
                     (engine, cfg) = (Engine::Xray, core::xray::build(&node, &st.settings, &st.routing));
                 }
             }
+            // Linux: the cores need cap_net_admin for TUN; known only once they are downloaded
+            #[cfg(not(windows))]
+            if tun && !win::is_admin() { self.flags.need_admin.store(true, Relaxed); anyhow::bail!(core::CANCELLED); }
             if tun && engine == Engine::Xray { awg::ensure_wintun()?; }
             if let Err(e) = self.core.start_with(engine, &cfg, st.settings.api_port) {
                 if engine != Engine::SingBox { return Err(e); }
@@ -1046,7 +1047,7 @@ impl App {
     fn download_update(&self) -> bool {
         let Some(u) = self.update.lock().unwrap().clone() else { return false };
         if self.update_ready.lock().unwrap().as_ref().is_some_and(|p| p.version == u.version) { return true; }
-        if u.msi.is_none() && u.zip.is_none() { win::open_url(&u.url); return false; }
+        if !u.installable() { win::open_url(&u.url); return false; }
         *self.update_progress.lock().unwrap() = Some(0.0);
         self.bump();
         let r = update::prepare(&u, &|f| { *self.update_progress.lock().unwrap() = Some(f); self.bump(); });
@@ -1078,9 +1079,6 @@ fn s(v: &serde_json::Value) -> String { v.as_str().unwrap_or("").to_string() }
 
 /// Local date as YYYY-MM-DD.
 pub fn today() -> String {
-    #[repr(C)] struct St { y: u16, m: u16, dow: u16, d: u16, h: u16, mi: u16, s: u16, ms: u16 }
-    #[link(name = "kernel32")] unsafe extern "system" { fn GetLocalTime(st: *mut St); }
-    let mut st = St { y: 0, m: 0, dow: 0, d: 0, h: 0, mi: 0, s: 0, ms: 0 };
-    unsafe { GetLocalTime(&mut st) };
-    format!("{:04}-{:02}-{:02}", st.y, st.m, st.d)
+    let (y, m, d, _, _) = crate::view::local(now_ms());
+    format!("{y:04}-{m:02}-{d:02}")
 }

@@ -59,7 +59,7 @@ fn snapshots() {
     let mini = MiniWindow::new().unwrap();
     let st = app.snapshot();
     crate::theme::apply(&w, &mini, &st.settings);
-    w.global::<Ui>().set_app_version("2.3.3".into());
+    w.global::<Ui>().set_app_version(crate::core::update::VERSION.into());
     let mut view = crate::view::View::default();
     view.refresh(&w, &app);
     w.show().unwrap();
@@ -164,13 +164,59 @@ fn snapshots() {
         ui.set_has_servers(false); page(0);
         shot.save(&format!("{l}-welcome"));
         ui.set_has_servers(true);
+
+        // ---------------- updates: the banner, the dialog, downloading
+        ui.set_update_available(true); ui.set_update_ready(false); ui.set_update_version(ss("2.4.0"));
+        ui.set_update_notes(ss("Updates install in place: the new version replaces the program file and Uplinx restarts.\n\n- Linux build (Arch package)\n- Signed installer"));
+        ui.set_update_progress(-1.0);
+        page(0);
+        shot.save(&format!("{l}-update-banner"));
+        nav.set_dialog(ss("update"));
+        shot.save(&format!("{l}-dialog-update"));
+        ui.set_update_progress(0.37);
+        shot.save(&format!("{l}-dialog-update-downloading"));
+        nav.set_dialog(ss("")); ui.set_update_available(false); ui.set_update_progress(-1.0);
+
+        // ---------------- Windows and Linux texts: permissions, AmneziaWG, settings
+        for linux in [false, true] {
+            let os = if linux { "linux" } else { "windows" };
+            ui.set_linux(linux);
+            ui.set_need_admin(true);
+            shot.save(&format!("{l}-{os}-dialog-admin"));
+            ui.set_need_admin(false);
+            ui.set_need_amnezia(true);
+            shot.save(&format!("{l}-{os}-dialog-amnezia"));
+            ui.set_need_amnezia(false);
+            page(5);
+            shot.save(&format!("{l}-{os}-settings"));
+            shot.size(900, 620);
+            shot.save(&format!("{l}-{os}-settings-narrow"));
+            shot.size(1180, 780);
+        }
+        ui.set_linux(false);
     }
 
     // light theme
     lang(false);
+    view = crate::view::View::default();
+    view.refresh(&w, &app);
+    ui.set_status(0); ui.set_status_text(ss("Not connected"));
     let mut s = app.settings();
     s.theme_mode = "LIGHT".into();
     crate::theme::apply(&w, &mini, &s);
-    for (p, name) in [(0, "home"), (1, "servers"), (5, "settings")] { page(p); shot.save(&format!("light-{name}")); }
+    for (p, name) in [(0, "home"), (1, "servers"), (2, "subscriptions"), (3, "routing"), (4, "logs"), (5, "settings")] { page(p); shot.save(&format!("light-{name}")); }
+    page(0);
+    ui.set_update_available(true); ui.set_update_version(ss("2.4.0")); ui.set_update_notes(ss("Updates install in place."));
+    nav.set_dialog(ss("update"));
+    shot.save("light-dialog-update");
+    nav.set_dialog(ss("")); ui.set_update_available(false);
+    ui.set_linux(true); ui.set_need_admin(true);
+    shot.save("light-linux-dialog-admin");
+    ui.set_need_admin(false); ui.set_linux(false);
+    nav.set_dialog(ss("import"));
+    shot.save("light-dialog-import");
+    nav.set_dialog(ss(""));
+    ui.set_status(2); ui.set_status_text(ss("Connected"));
+    shot.save("light-home-connected");
 }
 
