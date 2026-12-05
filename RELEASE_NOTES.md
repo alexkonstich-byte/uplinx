@@ -1,3 +1,20 @@
+## Uplinx 2.4.1
+
+**AmneziaWG obfuscation built in**
+- Configs with AmneziaWG obfuscation (AWG 1.0, 1.5 and 2.0: S1–S4, H1–H4 ranges, I1–I5 packets) now connect without the official AmneziaWG client and without administrator rights, on Windows and Linux.
+- The engine (mihomo) is downloaded once, the first time you connect to such a server, and runs hidden in the background.
+- Proxy mode, TUN mode, routing rules and presets work for these servers like for any other.
+- Names are resolved inside the tunnel with the DNS from the config, so nothing leaks past the VPN.
+- If the tunnel stops, the kill switch and automatic reconnect work as usual.
+
+**Downloads**
+- `Uplinx-2.4.1.msi`: installs for the current user, no admin rights needed.
+- `Uplinx-2.4.1-portable-win64.zip`: unpack anywhere and run `Uplinx.exe`.
+- `Uplinx-2.4.1-win64.exe`: the bare program (used by the in-app updater).
+- `uplinx-2.4.1-1-x86_64.pkg.tar.zst`: Arch Linux package.
+- `uplinx-2.4.1-linux-x86_64`: the bare Linux program.
+- `SHA256SUMS.txt`: checksums.
+
 ## Uplinx 2.4.0
 
 **Updates replace the program in place**
@@ -11,18 +28,9 @@
 - TUN mode asks for your password once to give the Xray and sing-box cores the network admin permission; no need to run Uplinx as root.
 - Tray icon with the same menu as on Windows (GNOME needs the AppIndicator extension; without a tray, closing the window minimises it), notifications, autostart, `uplinx://` links, system accent colour and dark mode.
 - In-app updates go through pacman, so the package database stays correct.
-- Not yet on Linux: AmneziaWG-obfuscated configs (use the official AmneziaWG client for those).
 
 **Signed builds**
 - The release workflow signs `Uplinx.exe` and the installer as soon as a code-signing certificate is added to the repository secrets.
-
-**Downloads**
-- `Uplinx-2.4.0.msi`: installs for the current user, no admin rights needed.
-- `Uplinx-2.4.0-portable-win64.zip`: unpack anywhere and run `Uplinx.exe`.
-- `Uplinx-2.4.0-win64.exe`: the bare program (used by the in-app updater).
-- `uplinx-2.4.0-1-x86_64.pkg.tar.zst`: Arch Linux package.
-- `uplinx-2.4.0-linux-x86_64`: the bare Linux program.
-- `SHA256SUMS.txt`: checksums.
 
 ## Uplinx 2.3.3
 

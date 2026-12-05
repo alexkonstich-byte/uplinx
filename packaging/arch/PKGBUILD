@@ -1,7 +1,7 @@
 # Maintainer: alexkonstich-byte
 # Builds Uplinx from the release tag. CI builds from the checked-out tree instead (UPLINX_SRC=<repo>).
 pkgname=uplinx
-pkgver=2.4.0
+pkgver=2.4.1
 pkgrel=1
 pkgdesc="VPN client for VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard on Xray and sing-box"
 arch=('x86_64')
