@@ -203,6 +203,27 @@ component Actions inherits HorizontalLayout {
     spacing: Ds.s2;
 }
 
+component ResizeEdge inherits TouchArea {
+    in property <int> dir;
+    pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { Logic.resize-drag(self.dir); } }
+}
+
+component ResizeEdges inherits Rectangle {
+    property <length> e: 5px;
+    property <length> c: 14px;
+    ResizeEdge { dir: 0; x: root.c; y: 0; width: root.width - 2 * root.c; height: root.e; mouse-cursor: MouseCursor.ns-resize; }
+    ResizeEdge { dir: 1; x: root.c; y: root.height - root.e; width: root.width - 2 * root.c; height: root.e; mouse-cursor: MouseCursor.ns-resize; }
+    ResizeEdge { dir: 2; x: root.width - root.e; y: root.c; width: root.e; height: root.height - 2 * root.c; mouse-cursor: MouseCursor.ew-resize; }
+    ResizeEdge { dir: 3; x: 0; y: root.c; width: root.e; height: root.height - 2 * root.c; mouse-cursor: MouseCursor.ew-resize; }
+    ResizeEdge { dir: 4; x: root.width - root.c; y: 0; width: root.c; height: root.e; mouse-cursor: MouseCursor.nesw-resize; }
+    ResizeEdge { dir: 4; x: root.width - root.e; y: 0; width: root.e; height: root.c; mouse-cursor: MouseCursor.nesw-resize; }
+    ResizeEdge { dir: 5; x: 0; y: 0; width: root.c; height: root.e; mouse-cursor: MouseCursor.nwse-resize; }
+    ResizeEdge { dir: 5; x: 0; y: 0; width: root.e; height: root.c; mouse-cursor: MouseCursor.nwse-resize; }
+    ResizeEdge { dir: 6; x: root.width - root.c; y: root.height - root.e; width: root.c; height: root.e; mouse-cursor: MouseCursor.nwse-resize; }
+    ResizeEdge { dir: 6; x: root.width - root.e; y: root.height - root.c; width: root.e; height: root.c; mouse-cursor: MouseCursor.nwse-resize; }
+    ResizeEdge { dir: 7; x: 0; y: root.height - root.e; width: root.c; height: root.e; mouse-cursor: MouseCursor.nesw-resize; }
+    ResizeEdge { dir: 7; x: 0; y: root.height - root.c; width: root.e; height: root.c; mouse-cursor: MouseCursor.nesw-resize; }
+}
 export component AppWindow inherits Window {
     title: "Uplinx";
     icon: @image-url("../assets/uplinx-512.png");
@@ -523,8 +544,11 @@ export component AppWindow inherits Window {
     }
     // the first-start notice sits above everything, including dialogs
     if Ui.show-disclaimer: Disclaimer { }
+    // Linux window managers give a frameless window no borders to resize it by: thin edges do it instead
+    if Ui.linux && !root.is-maximized: ResizeEdges { }
     } // keys
 }
+
 
 /** Compact always-on-top window: connect button, server and speed. */
 export component MiniWindow inherits Window {

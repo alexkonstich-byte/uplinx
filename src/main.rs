@@ -351,6 +351,11 @@ fn wire(sh: &Rc<Shell>) {
     on!(on_toggle_maximize, |s| { let m = !s.w.window().is_maximized(); s.w.window().set_maximized(m); s.w.set_is_maximized(m); });
     on!(on_close, |s| { if s.app.settings().minimize_to_tray { s.hide_to_tray(); } else { s.quit(); } });
     on!(on_drag, |s| { s.w.window().with_winit_window(|w| { let _ = w.drag_window(); }); });
+    on!(on_resize_drag, |s, dir| {
+        use slint::winit_030::winit::window::ResizeDirection as D;
+        let d = [D::North, D::South, D::East, D::West, D::NorthEast, D::NorthWest, D::SouthEast, D::SouthWest][dir.clamp(0, 7) as usize];
+        s.w.window().with_winit_window(|w| { let _ = w.drag_resize_window(d); });
+    });
     on!(on_toggle_mini, |s| { s.hide_to_tray(); s.restore_geometry(); let _ = s.mini.show(); s.last_rev.set(0); });
     on!(on_open_url, |s, url| win::open_url(&url));
     on!(on_copy, |s, text| { win::set_clipboard(&text); s.app.notify(t!("Copied"), None); });

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static RU: AtomicBool = AtomicBool::new(false);
 
+#[cfg(windows)]
 pub fn system_is_ru() -> bool {
     #[link(name = "kernel32")]
     unsafe extern "system" { fn GetUserDefaultUILanguage() -> u16; }
@@ -10,7 +11,14 @@ pub fn system_is_ru() -> bool {
     matches!(lang, 0x19 | 0x22 | 0x23 | 0x3f) // ru, uk, be, kk
 }
 
-/// "ru", "en" or anything else = follow Windows.
+/// The first of LC_ALL / LC_MESSAGES / LANG / LANGUAGE that is set decides.
+#[cfg(not(windows))]
+pub fn system_is_ru() -> bool {
+    let v = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"].iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.is_empty()).unwrap_or_default();
+    ["ru", "uk", "be", "kk"].iter().any(|l| v.starts_with(l))
+}
+
+/// "ru", "en" or anything else = follow the system.
 pub fn apply(setting: &str) { RU.store(match setting { "ru" => true, "en" => false, _ => system_is_ru() }, Ordering::Relaxed); }
 pub fn is_ru() -> bool { RU.load(Ordering::Relaxed) }
 

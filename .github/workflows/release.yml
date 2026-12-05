@@ -130,6 +130,7 @@ jobs:
     steps:
       - name: Packages
         run: |
+          pacman-key --init && pacman-key --populate archlinux
           pacman -Syu --noconfirm --needed base-devel git rust fontconfig libxkbcommon libxkbcommon-x11 wayland libx11 libxcursor libxrandr libxi libxcb dbus libcap polkit xdg-utils hicolor-icon-theme
 
       - uses: actions/checkout@v5
