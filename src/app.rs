@@ -658,6 +658,10 @@ impl App {
         let prev = self.pings.lock().unwrap().clone();
         let mut ordered = nodes;
         ordered.sort_by_key(|n| prev.get(&n.id).map(|&p| if p >= 0 { p } else { i32::MAX - 1 }).unwrap_or(i32::MAX - 2));
+        // placeholder addresses can't be reached: say so at once instead of waiting for a timeout
+        let (bad, ordered): (Vec<ProxyNode>, Vec<ProxyNode>) = ordered.into_iter().partition(|n| n.placeholder_address());
+        for n in &bad { self.pings.lock().unwrap().insert(n.id.clone(), ping::PING_BAD_ADDRESS); }
+        if ordered.is_empty() { self.bump(); return None; }
         self.testing.lock().unwrap().extend(ordered.iter().map(|n| n.id.clone()));
         self.bump();
         let me = self.clone();
@@ -921,10 +925,14 @@ impl App {
         let id = id.to_string();
         spawn(move || {
             let st = me.settings();
-            match subs::fetch(&sub, &st.effective_user_agent(), &st.hwid) {
+            let ua = st.effective_user_agent();
+            match subs::fetch(&sub, &ua, &st.hwid) {
                 Ok(res) => {
-                    if !res.subscription.user_agent.is_empty() && res.subscription.user_agent != sub.user_agent {
-                        me.notify(t!("“%1” didn't accept the current client — switched to: %2", res.subscription.name, res.subscription.user_agent.split('/').next().unwrap_or("")), None);
+                    // say so only when the client tried first was refused (not when the usual order simply worked)
+                    let used = if res.subscription.user_agent.is_empty() { ua.clone() } else { res.subscription.user_agent.clone() };
+                    let first = subs::agent_order(&sub.user_agent, &ua).into_iter().next().unwrap_or_default();
+                    if used != first {
+                        me.notify(t!("“%1” didn't accept the current client — switched to: %2", res.subscription.name, used.split(['/', ' ']).next().unwrap_or("")), None);
                     }
                     let selected = me.selected();
                     let mut new_sub = res.subscription.clone();

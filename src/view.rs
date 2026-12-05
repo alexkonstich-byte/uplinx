@@ -155,7 +155,7 @@ impl View {
         let ph = app.ping_history.lock().unwrap().clone();
         let ok: Vec<f64> = ph.iter().filter(|&&x| x >= 0).map(|&x| x as f64).collect();
         let cur = sel.as_ref().and_then(|n| pings.get(&n.id).copied());
-        ui.set_ping_now(ss(match cur { Some(p) if p >= 0 => format!("{p} ms"), Some(-1) => t!("timeout"), _ => "— ms".into() }));
+        ui.set_ping_now(ss(match cur { Some(p) if p >= 0 => format!("{p} ms"), Some(-1) => t!("timeout"), Some(crate::core::ping::PING_BAD_ADDRESS) => t!("bad address"), _ => "— ms".into() }));
         ui.set_ping_values(norm(&ok, ok.iter().cloned().fold(1.0, f64::max) * 1.2));
         ui.set_ping_stats(ss(if ok.len() > 1 {
             let mn = ok.iter().cloned().fold(f64::MAX, f64::min); let mx = ok.iter().cloned().fold(0.0, f64::max);

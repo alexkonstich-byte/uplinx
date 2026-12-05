@@ -49,7 +49,7 @@ export component PingChip inherits Rectangle {
     // three dots that wave while the server is being tested
     property <float> wave: Theme.motion && root.testing ? mod(animation-tick() / 900ms, 1.0) : 0;
     t := Text {
-        text: root.ping == -100 ? "— ms" : (root.ping == -1 ? @tr("timeout") : (root.ping == -3 ? "TUN?" : root.ping + " ms"));
+        text: root.ping == -100 ? "— ms" : (root.ping == -1 ? @tr("timeout") : (root.ping == -3 ? "TUN?" : (root.ping == -4 ? @tr("bad address") : root.ping + " ms")));
         font-size: 12px; font-weight: 600; color: root.c;
         opacity: root.testing ? 0 : 1;
         animate color, opacity { duration: Ds.t-fast; }

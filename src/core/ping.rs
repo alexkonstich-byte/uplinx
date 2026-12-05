@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 pub const PING_FAILED: i32 = -1;
 pub const PING_UNRELIABLE: i32 = -3;
+/// The server has a placeholder instead of an address: not tried at all.
+pub const PING_BAD_ADDRESS: i32 = -4;
 
 pub fn tcp(n: &ProxyNode, timeout_ms: u64) -> i32 {
     let Ok(mut addrs) = (n.address.as_str(), n.port).to_socket_addrs() else { return PING_FAILED };

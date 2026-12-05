@@ -1,3 +1,10 @@
+## Uplinx 2.3.1
+
+**Subscriptions that only serve some apps**
+- Uplinx now presents itself as Happ first, then INCY, and only then as other clients. Services that refuse v2rayN used to send you an "app not supported" message for each refused try; now the first try usually works. A User-Agent you typed yourself, or the client that already worked for a subscription, still goes first.
+- A reply full of placeholder addresses (like `avtofic31` instead of a real domain) is recognised as a refusal, and Uplinx tries the next client instead of saving servers nobody can reach.
+- Servers with such an address show "bad address" at once instead of waiting for a ping timeout.
+
 ## Uplinx 2.3
 
 **Home widgets, reworked**
@@ -44,6 +51,6 @@
 - A short notice on first start: author, MIT licence and terms of use, with a language choice.
 
 **Downloads**
-- `Uplinx-2.3.0.msi` — installs for the current user, no admin rights needed.
-- `Uplinx-2.3.0-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
+- `Uplinx-2.3.1.msi` — installs for the current user, no admin rights needed.
+- `Uplinx-2.3.1-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
 - `SHA256SUMS.txt` — checksums.

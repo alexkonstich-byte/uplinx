@@ -347,6 +347,31 @@ fn widgets_never_overlap() {
 }
 
 #[test]
+fn placeholder_addresses_are_a_stub() {
+    let n = |addr: &str| ProxyNode { address: addr.into(), ..Default::default() };
+    for a in ["avtofic31", "C3_ALL_Auto", "x115c3"] { assert!(n(a).placeholder_address(), "{a}"); }
+    for a in ["gg.ru", "1.2.3.4", "2a02:6b8::1", "[2a02:6b8::1]", "localhost", ""] { assert!(!n(a).placeholder_address(), "{a}"); }
+    // a panel that serves another client: placeholders plus one decoy with a real domain
+    let mut fake: Vec<ProxyNode> = (0..39).map(|i| n(&format!("avto{i}c31"))).collect();
+    fake.push(n("gg.ru"));
+    assert!(crate::core::subs::is_stub(&fake));
+    // a real subscription with one odd entry is kept
+    let mut real: Vec<ProxyNode> = (0..9).map(|i| n(&format!("s{i}.example.net"))).collect();
+    real.push(n("internal"));
+    assert!(!crate::core::subs::is_stub(&real));
+
+    use crate::core::subs::agent_order;
+    // stock settings: Happ first, the stock v2rayN only as a fallback
+    let o = agent_order("", crate::model::DEFAULT_USER_AGENT);
+    assert_eq!(o[0], "Happ/3.1.0");
+    assert!(o.iter().position(|a| a == "v2rayN/7.13") > Some(1));
+    // what worked for this subscription, then what the user typed themselves
+    assert_eq!(agent_order("INCY/2.4.0", "MyClient/1")[..2], ["INCY/2.4.0".to_string(), "MyClient/1".to_string()]);
+    let o = agent_order("", "Happ/3.1.0");
+    assert_eq!(o.iter().filter(|a| *a == "Happ/3.1.0").count(), 1, "no client twice: {o:?}");
+}
+
+#[test]
 fn widgets_keep_their_minimum_and_the_grid() {
     use crate::layout_for_tests as l;
     let no_overlap = |ws: &Vec<HomeWidget>| for (i, a) in ws.iter().enumerate() { for b in &ws[i + 1..] {

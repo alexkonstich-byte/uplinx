@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
+/// The stock User-Agent; one the user typed themselves is tried before any fallback.
+pub const DEFAULT_USER_AGENT: &str = "v2rayN/7.13";
+
 fn new_id() -> String { uuid::Uuid::new_v4().to_string() }
 fn s(v: &str) -> String { v.to_string() }
 
@@ -90,6 +93,13 @@ impl ProxyNode {
     pub fn identity(&self) -> String {
         if !self.raw_link.is_empty() { return self.raw_link.clone(); }
         format!("{}|{}|{}|{}{}|{}", self.protocol, self.address, self.port, self.uuid, self.password, self.name)
+    }
+    /// An address no resolver can answer — no dot and not an IP ("avtofic31", "C3_ALL_Auto"). Panels hand such
+    /// placeholders to clients they don't serve; pinging them only ends in a timeout.
+    pub fn placeholder_address(&self) -> bool {
+        if self.protocol == "XRAY_CONFIG" { return false; }
+        let a = self.address.trim().trim_matches(['[', ']']);
+        !a.is_empty() && a.parse::<std::net::IpAddr>().is_err() && !a.contains('.') && !a.eq_ignore_ascii_case("localhost")
     }
     pub fn endpoint(&self) -> String {
         if self.address.contains(':') { format!("[{}]:{}", self.address, self.port) } else { format!("{}:{}", self.address, self.port) }
@@ -316,7 +326,7 @@ impl Default for AppSettings {
             theme_mode: s("SYSTEM"), color_source: s("WINDOWS_ACCENT"), seed_color: 0xFF1F8BFF, palette_style: s("TonalSpot"), amoled: false,
             connect_mode: s("SYSTEM_PROXY"), socks_port: 10808, http_port: 10809, api_port: 10813, allow_lan: false, sniffing: true,
             remote_dns: s("https://1.1.1.1/dns-query"), direct_dns: s("77.88.8.8"), mux: false, log_level: s("warning"),
-            tun_strict_dns: true, minimize_to_tray: true, auto_connect: false, geo_source: s("XRAY"), user_agent: s("v2rayN/7.13"),
+            tun_strict_dns: true, minimize_to_tray: true, auto_connect: false, geo_source: s("XRAY"), user_agent: s(DEFAULT_USER_AGENT),
             ping_url: s("https://www.gstatic.com/generate_204"), selected_node_id: None, client_spoof: s("NONE"), language: s("en"),
             sites: ["youtube.com", "instagram.com", "chatgpt.com", "x.com", "discord.com"].map(s).to_vec(),
             usage_down: BTreeMap::new(), usage_up: BTreeMap::new(), split: SplitTunnel::default(),

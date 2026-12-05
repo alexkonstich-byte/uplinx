@@ -8,7 +8,20 @@ use std::time::Duration;
 
 pub struct FetchResult { pub subscription: Subscription, pub nodes: Vec<ProxyNode>, pub rules: Vec<RouteRule> }
 
-pub const FALLBACK_AGENTS: [&str; 5] = ["Happ/3.1.0", "v2rayN/7.13", "sing-box 1.12.0", "clash-verge/v2.3.0", "v2rayNG/1.10.5"];
+pub const FALLBACK_AGENTS: [&str; 6] = ["Happ/3.1.0", "INCY/2.4.0", "v2rayN/7.13", "sing-box 1.12.0", "clash-verge/v2.3.0", "v2rayNG/1.10.5"];
+
+/// Order of clients to present as: the one that worked for this subscription, a User-Agent the user chose,
+/// then Happ and INCY — what most panels serve. A panel that refuses a client often messages the user about
+/// every refused try, so the likely ones go first and the stock default (v2rayN) is only a fallback.
+pub fn agent_order(remembered: &str, user_agent: &str) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    let mut add = |a: &str| if !a.is_empty() && !v.iter().any(|x| x == a) { v.push(a.to_string()); };
+    add(remembered);
+    if user_agent != crate::model::DEFAULT_USER_AGENT { add(user_agent); }
+    for a in FALLBACK_AGENTS { add(a); }
+    add(user_agent);
+    v
+}
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).timeout_connect(Some(Duration::from_secs(15))).build().into()
@@ -28,18 +41,19 @@ fn get(url: &str, ua: &str, hwid: &str) -> anyhow::Result<Resp> {
     Ok(Resp { body, headers })
 }
 
-/// Panels answer unknown clients with a stub (0.0.0.0:1, "App not supported") or nothing.
+/// Panels answer unknown clients with a stub (0.0.0.0:1, "App not supported") or nothing — or with real-looking
+/// servers whose addresses are placeholders ("avtofic31") that only their own client knows how to reach.
 pub fn is_stub(nodes: &[ProxyNode]) -> bool {
-    nodes.is_empty() || nodes.iter().all(|n| {
+    let dummy = |n: &ProxyNode| {
         let name = n.name.to_lowercase();
         n.port <= 1 || ["0.0.0.0", "127.0.0.1", "localhost", "::", ""].contains(&n.address.as_str()) || name.contains("not supported") || name.contains("не поддерж")
-    })
+    };
+    nodes.is_empty() || nodes.iter().all(dummy)
+        || nodes.iter().filter(|n| dummy(n) || n.placeholder_address()).count() * 4 >= nodes.len() * 3
 }
 
 pub fn fetch(sub: &Subscription, user_agent: &str, hwid: &str) -> anyhow::Result<FetchResult> {
-    let first = if sub.user_agent.is_empty() { user_agent } else { &sub.user_agent };
-    let mut agents = vec![first.to_string()];
-    for a in FALLBACK_AGENTS { if !agents.iter().any(|x| x == a) { agents.push(a.into()); } }
+    let agents = agent_order(&sub.user_agent, user_agent);
     let mut last: Option<anyhow::Error> = None;
     for ua in &agents {
         match fetch_with(sub, ua, hwid) {
