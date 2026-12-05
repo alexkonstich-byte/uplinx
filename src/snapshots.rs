@@ -177,16 +177,13 @@ fn snapshots() {
         shot.save(&format!("{l}-dialog-update-downloading"));
         nav.set_dialog(ss("")); ui.set_update_available(false); ui.set_update_progress(-1.0);
 
-        // ---------------- Windows and Linux texts: permissions, AmneziaWG, settings
+        // ---------------- Windows and Linux texts: permissions, settings
         for linux in [false, true] {
             let os = if linux { "linux" } else { "windows" };
             ui.set_linux(linux);
             ui.set_need_admin(true);
             shot.save(&format!("{l}-{os}-dialog-admin"));
             ui.set_need_admin(false);
-            ui.set_need_amnezia(true);
-            shot.save(&format!("{l}-{os}-dialog-amnezia"));
-            ui.set_need_amnezia(false);
             page(5);
             shot.save(&format!("{l}-{os}-settings"));
             shot.size(900, 620);

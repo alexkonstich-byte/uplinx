@@ -583,7 +583,6 @@ fn wire(sh: &Rc<Shell>) {
         #[cfg(not(windows))]
         { let a = s.app.clone(); std::thread::spawn(move || if win::grant_tun() { a.connect(); } else { a.notify(t!("Permission not given"), None); }); }
     });
-    on!(on_install_amnezia, |s| { s.app.flags.need_amnezia.store(false, Relaxed); s.app.bump(); win::open_url("https://github.com/amnezia-vpn/amneziawg-windows-client/releases/latest"); });
 
     // ---- logs
     on!(on_clear_logs, |s| { s.app.core.clear_logs(); s.app.bump(); });
@@ -632,12 +631,11 @@ fn wire(sh: &Rc<Shell>) {
             "message" => { s.msg.borrow_mut().take(); s.set_msg(None); }
             "error" => { s.app.flags.show_error.store(false, Relaxed); s.app.bump(); }
             "admin" => { s.app.flags.need_admin.store(false, Relaxed); s.app.bump(); }
-            "amnezia" => { s.app.flags.need_amnezia.store(false, Relaxed); s.app.bump(); }
             "whats-new" => { *s.app.whats_new.lock().unwrap() = None; s.app.bump(); }
             "qr" => ui.set_show_qr(false),
             "editor" => { ui.set_show_editor(false); s.view.borrow_mut().editing = None; }
             "all" => {
-                for f in [&s.app.flags.show_error, &s.app.flags.need_admin, &s.app.flags.need_amnezia] { f.store(false, Relaxed); }
+                for f in [&s.app.flags.show_error, &s.app.flags.need_admin] { f.store(false, Relaxed); }
                 *s.app.whats_new.lock().unwrap() = None;
                 ui.set_show_qr(false); ui.set_show_editor(false); ui.set_clip_offer("".into());
                 s.msg.borrow_mut().take(); s.set_msg(None);

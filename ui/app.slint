@@ -464,26 +464,12 @@ export component AppWindow inherits Window {
         dismiss => { Logic.dismiss("admin"); }
         Text {
             text: Ui.linux ? @tr("TUN mode creates a network device, which Linux only allows to programs with the network admin permission. Give it to the Xray and sing-box cores? You will be asked for your password once.")
-                : @tr("TUN mode and AmneziaWG change network routes, which Windows only allows to administrators. Restart Uplinx as administrator?");
+                : @tr("TUN mode changes network routes, which Windows only allows to administrators. Restart Uplinx as administrator?");
             font-size: 14px; color: Theme.on-surface-variant; wrap: word-wrap;
         }
         Actions {
             Button { kind: 3; text: @tr("Cancel"); clicked => { Logic.dismiss("admin"); } }
             Button { text: Ui.linux ? @tr("Give permission") : @tr("Restart as administrator"); clicked => { Logic.relaunch-admin(); } }
-        }
-    }
-
-    if Ui.need-amnezia: Dialog {
-        title: @tr("AmneziaWG is needed"); glyph: "\u{e897}";
-        dismiss => { Logic.dismiss("amnezia"); }
-        Text {
-            text: Ui.linux ? @tr("This config uses AmneziaWG obfuscation (S/H parameters), which Uplinx for Linux can't run yet. Use the official AmneziaWG client for this server.")
-                : @tr("This config uses AmneziaWG obfuscation (S/H parameters) that only the official AmneziaWG client can run. Install it, then connect again.");
-            font-size: 14px; color: Theme.on-surface-variant; wrap: word-wrap;
-        }
-        Actions {
-            Button { kind: 3; text: Ui.linux ? @tr("Close") : @tr("Cancel"); clicked => { Logic.dismiss("amnezia"); } }
-            if !Ui.linux: Button { text: @tr("Download AmneziaWG"); clicked => { Logic.install-amnezia(); } }
         }
     }
 

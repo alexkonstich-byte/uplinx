@@ -69,6 +69,16 @@ jobs:
             & $sb check -c $f.FullName
             if ($LASTEXITCODE -ne 0) { Write-Host "sing-box rejected $($f.Name)"; $bad++ }
           }
+          # AmneziaWG goes through mihomo
+          $mt = (gh release view --repo MetaCubeX/mihomo --json tagName -q .tagName)
+          Invoke-WebRequest "https://github.com/MetaCubeX/mihomo/releases/download/$mt/mihomo-windows-amd64-compatible-$mt.zip" -OutFile "$tmp\mihomo.zip"
+          Expand-Archive "$tmp\mihomo.zip" "$tmp\mihomo" -Force
+          $mh = (Get-ChildItem "$tmp\mihomo" -Filter *.exe).FullName
+          New-Item -ItemType Directory -Force "$tmp\mihomo-home" | Out-Null
+          foreach ($f in Get-ChildItem target/mihomo-configs/*.yaml) {
+            & $mh -d "$tmp\mihomo-home" -f $f.FullName -t
+            if ($LASTEXITCODE -ne 0) { Write-Host "mihomo rejected $($f.Name)"; $bad++ }
+          }
           if ($bad -gt 0) { throw "$bad generated configs were rejected" }
 
       - name: Build
@@ -157,6 +167,10 @@ jobs:
           bad=0
           for f in target/xray-configs/*.json; do $tmp/xray run -test -c "$f" >/dev/null || { echo "xray rejected $f"; bad=$((bad+1)); }; done
           for f in target/singbox-configs/*.json; do $tmp/sing-box-$tag-linux-amd64/sing-box check -c "$f" || { echo "sing-box rejected $f"; bad=$((bad+1)); }; done
+          mt=$(curl -sSI https://github.com/MetaCubeX/mihomo/releases/latest | grep -i '^location:' | sed 's#.*/##' | tr -d '\r')
+          curl -sSL https://github.com/MetaCubeX/mihomo/releases/download/$mt/mihomo-linux-amd64-compatible-$mt.gz | gunzip > $tmp/mihomo
+          chmod +x $tmp/mihomo; mkdir -p $tmp/mihomo-home
+          for f in target/mihomo-configs/*.yaml; do $tmp/mihomo -d $tmp/mihomo-home -f "$f" -t || { echo "mihomo rejected $f"; bad=$((bad+1)); }; done
           [ $bad -eq 0 ]
 
       - name: Arch package

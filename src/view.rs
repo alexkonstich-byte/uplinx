@@ -417,7 +417,6 @@ impl View {
         ui.set_show_error(app.flags.show_error.load(std::sync::atomic::Ordering::Relaxed) && err.is_some());
         if let Some(e) = err { ui.set_error_title(ss(&e.title)); ui.set_error_hint(ss(&e.hint)); ui.set_error_details(ss(&e.details)); }
         ui.set_need_admin(app.flags.need_admin.load(std::sync::atomic::Ordering::Relaxed));
-        ui.set_need_amnezia(app.flags.need_amnezia.load(std::sync::atomic::Ordering::Relaxed));
         let pi = app.pending_import.lock().unwrap().clone();
         ui.set_pending_import(pi.is_some());
         if let Some((_, s)) = pi { ui.set_pending_summary(ss(s)); }

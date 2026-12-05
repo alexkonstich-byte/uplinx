@@ -205,7 +205,6 @@ export global Ui {
     in property <string> error-hint;
     in property <string> error-details;
     in property <bool> need-admin;
-    in property <bool> need-amnezia;
     in property <bool> pending-import;
     in property <string> pending-summary;
     in property <bool> update-available;
@@ -296,7 +295,6 @@ export global Logic {
     callback dismiss-update();
     callback open-data-folder();
     callback relaunch-admin();
-    callback install-amnezia();
     // logs
     callback clear-logs();
     callback copy-logs();

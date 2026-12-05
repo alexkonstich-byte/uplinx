@@ -1,7 +1,7 @@
 //! The controller: owns the state, runs connect/disconnect, pings, subscriptions, updates.
 //! Plain threads + mutexes; the UI polls a revision counter and redraws only when it moved.
 
-use crate::core::{self, awg, singbox, Engine, errors::{self, Friendly}, ping, probe, subs, sysproxy, update, Core, Status};
+use crate::core::{self, awg, mihomo, singbox, Engine, errors::{self, Friendly}, ping, probe, subs, sysproxy, update, Core, Status};
 use crate::model::*;
 use crate::{parse, state, t, win};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -28,7 +28,7 @@ pub struct Msg { pub text: String, pub action: Option<(String, Action)> }
 pub struct IpInfo { pub ip: String, pub country: String, pub code: String, pub city: String, pub isp: String }
 
 #[derive(Default)]
-pub struct Flags { pub need_admin: AtomicBool, pub need_amnezia: AtomicBool, pub show_error: AtomicBool, pub quit: AtomicBool }
+pub struct Flags { pub need_admin: AtomicBool, pub show_error: AtomicBool, pub quit: AtomicBool }
 
 pub struct App {
     pub state: Mutex<AppState>,
@@ -67,7 +67,6 @@ pub struct App {
     running_sig: Mutex<Option<String>>,
     connect_lock: Mutex<()>,
     ping_cancel: Mutex<Arc<AtomicBool>>,
-    awg_stats: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 fn spawn(f: impl FnOnce() + Send + 'static) { std::thread::spawn(f); }
@@ -85,7 +84,7 @@ impl App {
             speed: Default::default(), speed_node: Default::default(), update: Default::default(), update_progress: Default::default(),
             update_ready: Default::default(), whats_new: Default::default(), pending_import: Default::default(), flags: Flags::default(), core_ver: Default::default(), singbox_ver: Default::default(),
             rev: AtomicU64::new(1), dirty: AtomicBool::new(false), running_sig: Default::default(), connect_lock: Mutex::new(()),
-            ping_cancel: Mutex::new(Arc::new(AtomicBool::new(false))), awg_stats: Default::default(),
+            ping_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             want_connected: AtomicBool::new(false), reconnects: Default::default(), tun_iface: Default::default(),
             speed_all: Default::default(), speed_all_cancel: Default::default(),
         });
@@ -117,7 +116,7 @@ impl App {
         self.bump();
     }
 
-    pub fn is_connected(&self) -> bool { self.core.is_running() || (awg::active() && self.running_sig.lock().unwrap().is_some()) }
+    pub fn is_connected(&self) -> bool { self.core.is_running() }
     pub fn status(&self) -> Status { self.core.status() }
     pub fn selected(&self) -> Option<ProxyNode> { self.state.lock().unwrap().selected_node().cloned() }
 
@@ -172,6 +171,11 @@ impl App {
                 std::thread::sleep(Duration::from_millis(500));
                 if me.flags.quit.load(Relaxed) { break; }
                 if me.core.check_alive() { me.on_core_died(); }
+                else if mihomo::died() && me.core.is_running() {
+                    // the tunnel behind Xray is gone: treat it like a core crash (kill switch, reconnect)
+                    me.core.stop_as_failed(t!("The AmneziaWG tunnel (mihomo) stopped"));
+                    me.on_core_died();
+                }
                 if let Status::Running(t0) = me.status() { if now_ms() - t0 > 60_000 { me.reconnects.store(0, Relaxed); } }
                 let slept = last_tick.elapsed() > Duration::from_secs(30);
                 last_tick = Instant::now();
@@ -306,36 +310,32 @@ impl App {
         }
         *self.last_error.lock().unwrap() = None;
         let tun = st.settings.connect_mode == "TUN";
-        if node.needs_amnezia_engine() {
-            if !awg::installed() { self.flags.need_amnezia.store(true, Relaxed); self.bump(); return; }
-            if !win::is_admin() { self.flags.need_admin.store(true, Relaxed); self.bump(); return; }
-            match awg::start(&parse::wg_to_conf(&node)) {
-                Ok(()) => {
-                    *self.running_sig.lock().unwrap() = Some(format!("awg:{}", node.id));
-                    self.core.set_running();
-                    let stop = Arc::new(AtomicBool::new(false));
-                    awg::stats_loop(self.core.traffic.clone(), stop.clone());
-                    *self.awg_stats.lock().unwrap() = Some(stop);
-                    self.core.log('I', format!("AmneziaWG: tunnel {} started", awg::TUNNEL));
-                    self.after_connect(&node, &st.settings);
-                }
-                Err(e) => { *self.running_sig.lock().unwrap() = None; self.fail(&e.to_string()); }
-            }
-            return;
-        }
         if tun && !win::is_admin() { self.flags.need_admin.store(true, Relaxed); self.bump(); return; }
         let r = (|| -> anyhow::Result<String> {
             self.bump();
             if !self.core.has_core() { self.core.install(false, st.settings.geo_source == "RUNETFREEDOM")?; self.read_core_version(); }
             else { self.core.install(false, st.settings.geo_source == "RUNETFREEDOM")?; }
-            let (mut engine, mut cfg) = Self::plan(&node, &st);
+            // AmneziaWG obfuscation: mihomo carries the tunnel, Xray talks to it as a local SOCKS server
+            let awg_node;
+            let node = if node.needs_amnezia_engine() {
+                self.core.install_mihomo(false)?;
+                #[cfg(not(windows))]
+                if tun && !win::is_admin() { self.flags.need_admin.store(true, Relaxed); anyhow::bail!(core::CANCELLED); }
+                let iface = if tun { probe::physical_interface_fresh() } else { None };
+                let core = self.core.clone();
+                let port = mihomo::start(&node, iface.as_deref(), move |l, t| core.log(l, t))?;
+                self.core.log('I', t!("AmneziaWG: tunnel up through mihomo (local port %1)", port));
+                awg_node = ProxyNode { protocol: "SOCKS".into(), address: "127.0.0.1".into(), port, name: node.name.clone(), id: node.id.clone(), ..Default::default() };
+                &awg_node
+            } else { &node };
+            let (mut engine, mut cfg) = Self::plan(node, &st);
             if st.settings.core == "SINGBOX" && engine == Engine::Xray {
                 self.core.log('W', t!("sing-box can't run this server (%1) — using Xray", node.transport_label()));
             }
             if engine == Engine::SingBox {
                 if let Err(e) = self.core.install_singbox(false) {
                     self.core.log('W', t!("sing-box couldn't be installed (%1) — using Xray", e));
-                    (engine, cfg) = (Engine::Xray, core::xray::build(&node, &st.settings, &st.routing));
+                    (engine, cfg) = (Engine::Xray, core::xray::build(node, &st.settings, &st.routing));
                 }
             }
             // Linux: the cores need cap_net_admin for TUN; known only once they are downloaded
@@ -347,7 +347,7 @@ impl App {
                 // a config sing-box rejects must not leave the user offline: Xray takes over
                 self.core.log('W', t!("sing-box didn't start (%1) — using Xray", e.to_string().lines().next().unwrap_or("")));
                 if tun { awg::ensure_wintun()?; }
-                cfg = core::xray::build(&node, &st.settings, &st.routing);
+                cfg = core::xray::build(node, &st.settings, &st.routing);
                 self.core.start_with(Engine::Xray, &cfg, st.settings.api_port)?;
             }
             if !tun { sysproxy::enable(st.settings.http_port, st.settings.socks_port)?; }
@@ -360,6 +360,7 @@ impl App {
                 // kill switch: while retrying, the proxy keeps pointing at the dead core so nothing goes around the VPN
                 if !(retry && st.settings.kill_switch && !tun) { sysproxy::restore(); }
                 self.core.stop();
+                mihomo::stop();
                 if e.to_string() == core::CANCELLED { self.core.log('I', t!("Connection cancelled")); }
                 else if retry { self.core.log('E', &e.to_string()); } else { self.fail(&e.to_string()); }
             }
@@ -399,9 +400,9 @@ impl App {
     fn stop_all(&self) {
         *self.running_sig.lock().unwrap() = None;
         sysproxy::restore();
-        if let Some(f) = self.awg_stats.lock().unwrap().take() { f.store(true, Relaxed); }
-        awg::stop();
+        awg::stop(); // a tunnel of the official AmneziaWG service left by Uplinx before 2.5
         self.core.stop();
+        mihomo::stop();
     }
 
     pub fn reconnect(self: &Arc<Self>) {

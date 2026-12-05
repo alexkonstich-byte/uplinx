@@ -146,7 +146,7 @@ pub fn wg_parse(text: &str, name_hint: Option<&str>) -> Option<ProxyNode> {
         if line.is_empty() { continue; }
         if line.starts_with('[') { section = line.trim_matches(|c| c == '[' || c == ']').to_lowercase(); continue; }
         let (k, v) = line.split_once('=').map(|(a, b)| (a.trim(), b.trim())).unwrap_or((line, ""));
-        let awg_key = matches!(k.to_lowercase().as_str(), "jc" | "jmin" | "jmax") || (k.len() == 2 && "SHIshi".contains(&k[..1]) && k[1..].chars().all(|c| c.is_ascii_digit()));
+        let awg_key = matches!(k.to_lowercase().as_str(), "jc" | "jmin" | "jmax" | "itime") || (k.len() == 2 && "SHIJshij".contains(&k[..1]) && k[1..].chars().all(|c| c.is_ascii_digit()));
         match section.as_str() {
             "interface" if awg_key => { let mut key = k.to_string(); key[..1].make_ascii_uppercase(); awg.insert(key, v.to_string()); }
             "interface" => { iface.insert(k.to_lowercase(), v.to_string()); }

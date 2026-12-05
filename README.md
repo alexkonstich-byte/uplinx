@@ -50,7 +50,7 @@ If a panel answers "App not supported", Uplinx retries as other popular clients 
 - System proxy (previous settings are backed up and restored even after a crash) or TUN for all apps.
 - Reconnects by itself after a crash, a network change or sleep; optional kill switch keeps traffic from going around the VPN.
 - **Connect to the fastest** server in one click (from the app or the tray).
-- AmneziaWG configs with S/H obfuscation run through the official AmneziaWG service.
+- AmneziaWG configs with obfuscation (AWG 1.0, 1.5 and 2.0: S1–S4, H1–H4 ranges, I1–I5) run through the built-in mihomo engine, downloaded on first use: no separate client, no administrator rights, on Windows and Linux, in proxy and TUN mode.
 - Routing: by rules / global / direct; presets for LAN, Russian sites, ads and runetfreedom lists; custom rules by
   domain, IP, geosite, geoip, process and port; split tunnelling by program.
 - **Where will a site go?** Type a site or IP and see whether it goes through the proxy, directly or is blocked — and which rule decides.

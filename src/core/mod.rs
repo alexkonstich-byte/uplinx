@@ -2,6 +2,7 @@
 
 pub mod awg;
 pub mod errors;
+pub mod mihomo;
 pub mod ping;
 pub mod probe;
 pub mod route;
@@ -83,6 +84,7 @@ impl Core {
         let c = Arc::new(Self { child: Mutex::new(None), logs: Mutex::new(vec![]), traffic: Arc::new(Mutex::new(Traffic::default())),
             status: Mutex::new(Status::Stopped), stats_stop: Mutex::new(None), engine: Mutex::new(Engine::Xray), cancel: Default::default() });
         c.kill_orphan();
+        mihomo::kill_orphan();
         c
     }
 
@@ -93,8 +95,8 @@ impl Core {
         if n > 2000 { l.drain(..n - 2000); }
     }
 
-    /// For engines other than Xray (AmneziaWG): show as connected.
-    pub fn set_running(&self) { *self.traffic.lock().unwrap() = Traffic::default(); self.set_status(Status::Running(crate::model::now_ms())); }
+    /// Stops the core because something it depends on failed (the AmneziaWG tunnel behind it).
+    pub fn stop_as_failed(&self, why: String) { self.stop(); self.log('E', &why); self.set_status(Status::Failed(why)); }
     pub fn clear_logs(&self) { self.logs.lock().unwrap().clear(); }
 
     pub fn status(&self) -> Status { self.status.lock().unwrap().clone() }
@@ -168,6 +170,22 @@ impl Core {
             let zip = self.download(&singbox::download_url(&v), "sing-box")?;
             singbox::unpack(zip)?;
             self.log('I', format!("sing-box {v} installed to {}", core_dir().display()));
+            Ok(())
+        })();
+        if matches!(self.status(), Status::Preparing(..)) { self.set_status(if matches!(prev, Status::Preparing(..)) { Status::Stopped } else { prev }); }
+        r
+    }
+
+    /// Downloads (or updates) mihomo, the engine for AmneziaWG obfuscation.
+    pub fn install_mihomo(&self, force: bool) -> anyhow::Result<()> {
+        if !force && mihomo::installed() { return Ok(()); }
+        anyhow::ensure!(!mihomo::running(), "Disconnect before updating the core");
+        let prev = self.status();
+        let r = (|| -> anyhow::Result<()> {
+            let tag = mihomo::latest_version()?;
+            let data = self.download(&mihomo::download_url(&tag), "AmneziaWG (mihomo)")?;
+            mihomo::unpack(data)?;
+            self.log('I', format!("mihomo {tag} installed to {}", core_dir().display()));
             Ok(())
         })();
         if matches!(self.status(), Status::Preparing(..)) { self.set_status(if matches!(prev, Status::Preparing(..)) { Status::Stopped } else { prev }); }

@@ -84,6 +84,70 @@ fn amnezia_wg_conf() {
     assert!(!plain.needs_amnezia_engine());
 }
 
+/// AmneziaWG 2.0: S3/S4, H ranges, I-packets, IPv6 address, preshared key.
+const AWG2: &str = "[Interface]
+PrivateKey = 8wZ9/NYRrTgKbixNxImzOA4KdXfwhZdAgDqazvdUszc=
+Address = 10.8.1.2/32, fd00::2/128
+DNS = 1.1.1.1, 2606:4700:4700::1111
+MTU = 1376
+Jc = 3
+Jmin = 10
+Jmax = 50
+S1 = 15
+S2 = 18
+S3 = 20
+S4 = 23
+H1 = 1020325451-1066503902
+H2 = 1543519387-1598812420
+H3 = 1810424130-1832425010
+H4 = 2001100100-2147483647
+I1 = <r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>
+I2 = <b 0xc000000001><r 16>
+
+[Peer]
+PublicKey = ZyuBe1g4X34gGHZgkagVh54iwZ2dwBO4L0ijvWG399U=
+PresharedKey = aOalRaEpFoMFReQqqUGp1ZQpV+uadCtmN6Yronq9ZzA=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = 203.0.113.9:443
+PersistentKeepalive = 25
+";
+
+/// AWG configs → mihomo configs; written to target/mihomo-configs for `mihomo -t` in CI.
+#[test]
+fn amnezia_through_mihomo() {
+    use crate::core::mihomo;
+    let n = parse::wg_parse(AWG2, Some("awg2")).unwrap();
+    assert!(n.needs_amnezia_engine());
+    let p = mihomo::proxy(&n, "203.0.113.9");
+    assert_eq!(p["type"], "wireguard"); assert_eq!(p["server"], "203.0.113.9"); assert_eq!(p["port"], 443);
+    assert_eq!(p["ip"], "10.8.1.2"); assert_eq!(p["ipv6"], "fd00::2"); assert_eq!(p["mtu"], 1376);
+    assert_eq!(p["persistent-keepalive"], 25); assert!(p["pre-shared-key"].as_str().unwrap().ends_with("ZzA="));
+    assert_eq!(p["remote-dns-resolve"], true); assert_eq!(p["dns"], serde_json::json!(["1.1.1.1", "2606:4700:4700::1111"]));
+    let o = &p["amnezia-wg-option"];
+    assert_eq!(o["jc"], 3); assert_eq!(o["s3"], 20); assert_eq!(o["s4"], 23);
+    assert_eq!(o["h1"], "1020325451-1066503902"); assert!(o["i1"].as_str().unwrap().starts_with("<r 2><b 0x8580"));
+    assert_eq!(o["i2"], "<b 0xc000000001><r 16>");
+
+    // AWG 1.0 (.conf), 1.5 (J/Itime), a Clash amnezia-wg-option import; proxy mode and TUN (bound to an adapter)
+    let v15 = AWG2.replace("S3 = 20\nS4 = 23\n", "J1 = <b 0x01020304>\nItime = 120\n").replace("H1 = 1020325451-1066503902", "H1 = 1020325451")
+        .replace("H2 = 1543519387-1598812420", "H2 = 1543519387").replace("H3 = 1810424130-1832425010", "H3 = 1810424130").replace("H4 = 2001100100-2147483647", "H4 = 2001100100");
+    let n15 = parse::wg_parse(&v15, None).unwrap();
+    assert_eq!(n15.awg.get("J1").map(String::as_str), Some("<b 0x01020304>")); assert_eq!(mihomo::proxy(&n15, "1.2.3.4")["amnezia-wg-option"]["itime"], 120);
+    let clash = "proxies:\n  - name: c\n    type: wireguard\n    server: 198.51.100.4\n    port: 51820\n    ip: 172.16.0.2\n    private-key: 8wZ9/NYRrTgKbixNxImzOA4KdXfwhZdAgDqazvdUszc=\n    public-key: ZyuBe1g4X34gGHZgkagVh54iwZ2dwBO4L0ijvWG399U=\n    udp: true\n    amnezia-wg-option:\n      jc: 4\n      jmin: 40\n      jmax: 70\n      s1: 0\n      s2: 0\n      h1: 1\n      h2: 2\n      h3: 3\n      h4: 4\n      i1: <b 0xf6ab3267fa><r 10>\n";
+    let nc = parse::import(clash, None).nodes.into_iter().next().unwrap();
+    assert!(nc.needs_amnezia_engine());
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/mihomo-configs");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let awg1 = parse::wg_parse(AWG, None).unwrap();
+    for (name, node, iface) in [("awg1", &awg1, None), ("awg15", &n15, None), ("awg2", &n, None), ("awg2-tun", &n, Some("Ethernet")), ("clash", &nc, None)] {
+        let c = mihomo::config(node, "203.0.113.9", 17890, iface);
+        assert_eq!(c["rules"][0], "MATCH,awg"); assert_eq!(c["bind-address"], "127.0.0.1");
+        assert_eq!(c["interface-name"].as_str(), iface);
+        std::fs::write(dir.join(format!("{name}.yaml")), serde_json::to_string_pretty(&c).unwrap()).unwrap();
+    }
+}
+
 fn q_compress(s: &str) -> String {
     let raw = s.as_bytes();
     let mut out = (raw.len() as u32).to_be_bytes().to_vec();

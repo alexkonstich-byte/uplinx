@@ -28,8 +28,8 @@ pub fn explain(raw: &str) -> Friendly {
         ("Server refused the connection", "Nothing listens on this port. The server may be down or moved — update the subscription.")
     } else if has("no such host") || has("lookup") || has("dns") {
         ("Server address not found", "DNS couldn't find the server. Check your internet or the server address.")
-    } else if has("amneziawg") {
-        ("AmneziaWG error", "The AmneziaWG tunnel didn't start. Check the config and that the AmneziaWG client is installed.")
+    } else if has("amneziawg") || has("mihomo") {
+        ("AmneziaWG error", "The AmneziaWG tunnel didn't start. Check the config: its S, H and I values must match the server.")
     } else if has("github") || has("http 4") || has("http 5") {
         ("Download failed", "The download server returned an error. Check your internet and try again later.")
     } else {
