@@ -3,7 +3,9 @@
   <Package Name="Uplinx" Manufacturer="Uplinx" Version="$(var.Version)" UpgradeCode="6B1E1A3C-5D0F-4A8E-9A43-2A6F4D9C7E11"
            Scope="perUser" Compressed="yes" Language="1033">
     <SummaryInformation Description="Uplinx Client" />
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Uplinx is already installed." />
+    <!-- an update is installed over the old version, then only what the new one no longer has is removed:
+         the app is never uninstalled first, shortcuts and taskbar pins stay, a failed update leaves the old one working -->
+    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Uplinx is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="AppIcon" SourceFile="assets\uplinx.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
@@ -33,7 +35,10 @@
 
     <!-- start Uplinx when a manual install finishes (the updater starts it itself) -->
     <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Uplinx.exe&quot;" Return="asyncNoWait" Execute="immediate" />
+    <!-- a running Uplinx would keep its exe locked: close it before the files are checked (the new one starts afterwards) -->
+    <CustomAction Id="CloseApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[SystemFolder]taskkill.exe&quot; /F /IM Uplinx.exe" Return="ignore" Execute="immediate" />
     <InstallExecuteSequence>
+      <Custom Action="CloseApp" Before="InstallValidate" Condition="NOT REMOVE" />
       <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT Installed AND NOT UPLINX_NOLAUNCH AND UILevel &gt;= 5" />
     </InstallExecuteSequence>
   </Package>

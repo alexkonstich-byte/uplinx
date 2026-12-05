@@ -1,3 +1,19 @@
+## Uplinx 2.3.3
+
+**Updates install over the old version**
+- An update now installs on top of the version you have instead of removing it first: shortcuts and taskbar pins stay, and if an update fails the old version keeps working.
+- The installer closes a running Uplinx before replacing it, so its files are never left half-updated.
+
+**Layout checked screen by screen**
+- Every screen, widget, dialog and connection state was rendered at the smallest window size in English and Russian, and everything that was cut off or crowded was fixed:
+- The Connect widget keeps its padding while connecting; long statuses wrap instead of being cut.
+- Small widgets drop their title before it turns into "…", and their numbers get smaller (Speed stacks its two values) instead of being cut.
+- Widgets have minimum sizes their content really fits in; older layouts are adjusted automatically.
+- In edit mode the remove and resize buttons sit on the widget corners, clear of the title.
+- Unselected options in dialogs and on the first-start notice are visible again.
+- In a narrow window the Servers screen keeps all its buttons (the secondary ones show icons) and the sort row scrolls sideways.
+- The shapes on empty screens animate again.
+
 ## Uplinx 2.3.2
 
 **Uplinx always opens**
@@ -57,6 +73,6 @@
 - A short notice on first start: author, MIT licence and terms of use, with a language choice.
 
 **Downloads**
-- `Uplinx-2.3.2.msi` — installs for the current user, no admin rights needed.
-- `Uplinx-2.3.2-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
+- `Uplinx-2.3.3.msi` — installs for the current user, no admin rights needed.
+- `Uplinx-2.3.3-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
 - `SHA256SUMS.txt` — checksums.

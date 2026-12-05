@@ -28,9 +28,12 @@ component EmptyShape inherits Rectangle {
     property <float> t: 0;
     init => { root.t = 1; }
     animate t { duration: Theme.motion ? Ds.t-slow : 0ms; easing: cubic-bezier(0.38, 1.21, 0.22, 1.00); }
-    transform-scale: 0.6 + 0.4 * root.t;
-    transform-rotation: Theme.motion ? mod(animation-tick() / 20s, 1.0) * 360deg : 0deg;
-    Shape { width: 100%; height: 100%; shape: root.shape; fill: Theme.secondary-container; }
+    // transforms only work on an inner element, not on the component's own root
+    Rectangle {
+        transform-scale: 0.6 + 0.4 * root.t;
+        transform-rotation: Theme.motion ? mod(animation-tick() / 20s, 1.0) * 360deg : 0deg;
+        Shape { width: 100%; height: 100%; shape: root.shape; fill: Theme.secondary-container; }
+    }
 }
 
 export component PingChip inherits Rectangle {
@@ -144,11 +147,18 @@ export component ServersPage inherits Rectangle {
             Text { text: Ui.node-count; font-size: 14px; color: Theme.on-surface-variant; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             search := Search { text <=> Nav.server-query; edited(t) => { Logic.search(t); } }
-            Button { kind: 1; glyph: "\u{e9e4}"; text: Ui.pinging ? @tr("Testing…") : @tr("Test all"); enabled: !Ui.pinging; clicked => { Logic.ping-all(); } }
-            Button { kind: 1; glyph: "\u{ea0b}"; text: @tr("Fastest"); clicked => { Logic.connect-fastest(); } }
+            // in a narrow window the two secondary actions keep only their icons, so nothing gets cut off
+            Button { kind: 1; glyph: "\u{e9e4}"; icon-only: root.width < 900px; text: Ui.pinging ? @tr("Testing…") : @tr("Test all"); enabled: !Ui.pinging; clicked => { Logic.ping-all(); } }
+            Button { kind: 1; glyph: "\u{ea0b}"; icon-only: root.width < 900px; text: @tr("Fastest"); clicked => { Logic.connect-fastest(); } }
             Button { glyph: "\u{e145}"; text: @tr("Add"); clicked => { Nav.dialog = "import"; } }
         }
-        HorizontalLayout {
+        // in a narrow window (or with longer Russian labels) the row scrolls sideways instead of squeezing the chips
+        Flickable {
+            height: Ds.chip;
+            content-width: max(self.width, chips.preferred-width + Ds.s3);
+            interactive: self.content-width > self.width;
+            chips := HorizontalLayout {
+            width: parent.content-width - Ds.s3; height: Ds.chip;
             spacing: Ds.s2; alignment: start;
             Chip { text: @tr("Manual"); selected: Ui.settings.server-sort == 0; clicked => { Logic.set-sort(0); } }
             Chip { text: @tr("Name"); selected: Ui.settings.server-sort == 1; clicked => { Logic.set-sort(1); } }
@@ -165,7 +175,7 @@ export component ServersPage inherits Rectangle {
                 glyph: Ui.speed-all-running ? "\u{e047}" : "\u{e9e4}";
                 clicked => { if Ui.speed-all-running { Logic.speed-all-stop(); } else { Logic.speed-all(); } }
             }
-        }
+        } }
         if Ui.nodes.length == 0 && Nav.server-query != "": VerticalLayout {
             alignment: center; spacing: Ds.s3; vertical-stretch: 1;
             Icon { glyph: "\u{e8b6}"; font-size: 48px; color: Theme.on-surface-variant; }

@@ -15,6 +15,8 @@ mod view;
 mod win;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod snapshots;
 
 use app::{Action, App};
 use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
@@ -633,10 +635,13 @@ mod layout {
     /// The smallest size (columns, rows) at which a widget's content still fits.
     pub fn min_size(kind: &str) -> (i32, i32) {
         match kind {
+            // checked on rendered snapshots at the narrowest window, in Russian (the longest labels)
             "CONNECT" => (3, 4),
-            "MODES" => (4, 2),
-            "SERVERS" | "SITES" | "USAGE" | "SPEEDTEST" | "SPEEDOMETER" => (3, 3),
-            "SERVER" | "SPEED" | "QUOTA" => (3, 2),
+            "MODES" => (6, 2),
+            "SERVERS" | "SPEEDTEST" => (4, 3),
+            "SITES" | "USAGE" | "SPEEDOMETER" => (3, 3),
+            "SERVER" | "SPEED" | "QUOTA" => (4, 2),
+            "SESSION" | "IP" => (3, 2),
             _ => (2, 2),
         }
     }

@@ -44,14 +44,22 @@ export component ConnectButton inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { Logic.toggle-connect(); } }
 }
 
-component Head inherits HorizontalLayout {
+/** Widget heading: icon, title and the widget's own buttons. In a narrow card the title steps aside
+ *  rather than turning into "…"; `reserve` is the room the buttons on the right need. */
+component Head inherits Rectangle {
     in property <string> glyph;
     in property <string> title;
-    spacing: Ds.s2;
+    in property <length> reserve;
     height: 32px;
-    Icon { glyph: root.glyph; font-size: 18px; color: Theme.primary; width: 20px; }
-    Text { text: root.title; font-size: 13px; font-weight: 600; color: Theme.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-    @children
+    probe := Text { visible: false; text: root.title; font-size: 13px; font-weight: 600; }
+    property <bool> fits: probe.preferred-width + 20px + Ds.s2 + root.reserve <= root.width;
+    HorizontalLayout {
+        spacing: Ds.s2;
+        Icon { glyph: root.glyph; font-size: 18px; color: Theme.primary; width: 20px; }
+        if root.fits: Text { text: root.title; font-size: 13px; font-weight: 600; color: Theme.on-surface-variant; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if !root.fits: Rectangle { horizontal-stretch: 1; }
+        @children
+    }
 }
 
 component Big inherits Text {
@@ -62,22 +70,28 @@ component Big inherits Text {
 }
 
 component ConnectW inherits Rectangle {
-    // the button (with its halo, x1.3) plus two lines of text must fit inside the card padding
-    property <length> s: min((self.width - 2 * Ds.s5) / 1.3, (self.height - 2 * Ds.s5 - 72px) / 1.3);
+    // the button (with its halo, x1.3) gets what the text below leaves inside the card padding;
+    // the text grows while connecting (status line + progress), so the button shrinks smoothly to make room
+    property <length> s: max(48px, min((self.width - 2 * Ds.s5) / 1.3, (self.height - 2 * Ds.s5 - Ds.s1 - info.preferred-height) / 1.3));
+    animate s { duration: Theme.motion ? Ds.t-med : 0ms; easing: cubic-bezier(0.20, 0.00, 0.00, 1.00); }
     VerticalLayout {
         padding: Ds.s5; spacing: Ds.s1; alignment: center;
-        HorizontalLayout { alignment: center; ConnectButton { size: max(64px, root.s); } }
-        Big { text: Ui.status-text; font-size: root.width > 380px ? 26px : 20px; horizontal-alignment: center; }
-        Text { text: Ui.server-name; font-size: 14px; color: Theme.on-surface-variant; horizontal-alignment: center; overflow: elide; }
-        if Ui.preparing: VerticalLayout {
-            spacing: Ds.s2; padding-top: Ds.s2;
-            Text { text: Ui.prep-text; font-size: 12px; color: Theme.on-surface-variant; horizontal-alignment: center; }
-            HorizontalLayout { alignment: center; Progress { width: 180px; value: Ui.prep-progress; } }
+        HorizontalLayout { alignment: center; ConnectButton { size: root.s; } }
+        info := VerticalLayout {
+            spacing: Ds.s1;
+            Big { text: Ui.status-text; wrap: root.width < 250px ? word-wrap : no-wrap; font-size: root.width > 380px ? 26px : (root.width > 250px ? 20px : (root.width > 200px ? 16px : 14px)); horizontal-alignment: center; }
+            Text { text: Ui.server-name; font-size: 14px; color: Theme.on-surface-variant; horizontal-alignment: center; overflow: elide; }
+            if Ui.preparing: VerticalLayout {
+                spacing: Ds.s2; padding-top: Ds.s2;
+                Text { text: Ui.prep-text; font-size: 12px; color: Theme.on-surface-variant; horizontal-alignment: center; overflow: elide; }
+                HorizontalLayout { alignment: center; Progress { width: min(180px, root.width - 2 * Ds.s5); value: Ui.prep-progress; } }
+            }
         }
     }
 }
 
 component ServerW inherits Rectangle {
+    TouchArea { mouse-cursor: pointer; clicked => { if !Nav.edit-layout { Nav.page = 1; } } }
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
         Head { glyph: "\u{e875}"; title: @tr("Server"); }
@@ -89,7 +103,7 @@ component ServerW inherits Rectangle {
                 Text { text: Ui.server-name; font-size: 16px; font-weight: 600; color: Theme.on-surface; overflow: elide; }
                 Text { text: Ui.server-detail; font-size: 12px; color: Theme.on-surface-variant; overflow: elide; }
             }
-            VerticalLayout { alignment: center; IconButton { glyph: "\u{e5cc}"; tooltip: @tr("All servers"); clicked => { Nav.page = 1; } } }
+            if root.width >= 260px: VerticalLayout { alignment: center; IconButton { glyph: "\u{e5cc}"; tooltip: @tr("All servers"); clicked => { Nav.page = 1; } } }
         }
     }
 }
@@ -103,15 +117,22 @@ component ModesW inherits Rectangle {
 }
 
 component SpeedW inherits Rectangle {
+    property <bool> narrow: self.width < 340px;
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
         Head { glyph: "\u{e9e4}"; title: @tr("Speed"); }
-        HorizontalLayout {
+        if !root.narrow: HorizontalLayout {
             spacing: Ds.s4;
-            HorizontalLayout { spacing: Ds.s1; Icon { glyph: "\u{f090}"; font-size: 18px; color: Theme.primary; width: 18px; } Big { text: Ui.down-speed; font-size: 20px; } }
-            HorizontalLayout { spacing: Ds.s1; Icon { glyph: "\u{f09b}"; font-size: 18px; color: Theme.tertiary; width: 18px; } Big { text: Ui.up-speed; font-size: 20px; } }
+            HorizontalLayout { spacing: Ds.s1; horizontal-stretch: 1; Icon { glyph: "\u{f090}"; font-size: 18px; color: Theme.primary; width: 18px; } Big { text: Ui.down-speed; font-size: 20px; } }
+            HorizontalLayout { spacing: Ds.s1; horizontal-stretch: 1; Icon { glyph: "\u{f09b}"; font-size: 18px; color: Theme.tertiary; width: 18px; } Big { text: Ui.up-speed; font-size: 20px; } }
         }
-        if Ui.status != 2: Text { vertical-stretch: 1; text: @tr("Connect to see the live speed"); font-size: 13px; color: Theme.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+        if root.narrow: VerticalLayout {
+            spacing: 2px;
+            HorizontalLayout { spacing: Ds.s1; Icon { glyph: "\u{f090}"; font-size: 16px; color: Theme.primary; width: 18px; } Big { text: Ui.down-speed; font-size: 16px; } }
+            HorizontalLayout { spacing: Ds.s1; Icon { glyph: "\u{f09b}"; font-size: 16px; color: Theme.tertiary; width: 18px; } Big { text: Ui.up-speed; font-size: 16px; } }
+        }
+        if Ui.status != 2 && root.narrow: Rectangle { vertical-stretch: 1; } // keeps the two values together at the top
+        if Ui.status != 2 && !root.narrow: Text { vertical-stretch: 1; text: @tr("Connect to see the live speed"); font-size: 13px; color: Theme.on-surface-variant; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
         if Ui.status == 2: Rectangle {
             vertical-stretch: 1;
             Spark { width: 100%; height: 100%; values: Ui.speed-down-values; }
@@ -123,8 +144,8 @@ component SpeedW inherits Rectangle {
 component PingW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
-        Head { glyph: "\u{e1d8}"; title: @tr("Ping"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e5d5}"; tooltip: @tr("Measure now"); clicked => { Logic.ping-current(); } } }
-        Big { text: Ui.ping-now; font-size: 22px; }
+        Head { reserve: Ds.mini-icon + Ds.s2; glyph: "\u{e1d8}"; title: @tr("Ping"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e5d5}"; tooltip: @tr("Measure now"); clicked => { Logic.ping-current(); } } }
+        Big { text: Ui.ping-now; font-size: root.width < 170px ? 17px : 22px; }
         if Ui.ping-stats != "": Text { text: Ui.ping-stats; font-size: 11px; color: Theme.on-surface-variant; overflow: elide; }
         if Ui.ping-values.length >= 2: Spark { vertical-stretch: 1; values: Ui.ping-values; tint: Theme.secondary; }
         if Ui.ping-values.length < 2: Text { vertical-stretch: 1; text: Ui.status == 2 ? @tr("Measuring…") : @tr("The chart appears after connecting"); font-size: 12px; color: Theme.on-surface-variant; vertical-alignment: center; wrap: word-wrap; }
@@ -134,8 +155,8 @@ component PingW inherits Rectangle {
 component IpW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
-        Head { glyph: "\u{e80b}"; title: @tr("Your IP"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e5d5}"; tooltip: @tr("Refresh"); enabled: !Ui.ip-loading; clicked => { Logic.refresh-ip(); } } }
-        Big { text: Ui.ip-loading ? "…" : (Ui.ip == "" ? "—" : Ui.ip); font-size: 18px; }
+        Head { reserve: Ds.mini-icon + Ds.s2; glyph: "\u{e80b}"; title: @tr("Your IP"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e5d5}"; tooltip: @tr("Refresh"); enabled: !Ui.ip-loading; clicked => { Logic.refresh-ip(); } } }
+        Big { text: Ui.ip-loading ? "…" : (Ui.ip == "" ? "—" : Ui.ip); font-size: root.width < 200px ? 14px : 18px; }
         HorizontalLayout {
             spacing: Ds.s2;
             if Ui.ip-has-flag: Image { source: Ui.ip-flag; width: 18px; height: 18px; }
@@ -149,8 +170,8 @@ component QuotaW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
         Head { glyph: "\u{e1db}"; title: Ui.has-quota ? Ui.quota-title : @tr("Subscription"); }
-        if !Ui.has-quota: Text { text: @tr("No subscription data"); font-size: 13px; color: Theme.on-surface-variant; }
-        if Ui.has-quota: Big { text: Ui.quota-text; font-size: 17px; }
+        if !Ui.has-quota: Text { text: @tr("No subscription data"); font-size: 13px; color: Theme.on-surface-variant; wrap: word-wrap; }
+        if Ui.has-quota: Big { text: Ui.quota-text; font-size: root.width < 260px ? 14px : 17px; }
         if Ui.has-quota && Ui.quota-used >= 0: Progress { value: Ui.quota-used; }
         if Ui.has-quota: Text { text: Ui.quota-expire; font-size: 12px; color: Theme.on-surface-variant; overflow: elide; }
     }
@@ -159,7 +180,7 @@ component QuotaW inherits Rectangle {
 component ServersW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
-        Head { glyph: "\u{e8ee}"; title: @tr("Servers"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e9e4}"; tooltip: @tr("Test all"); enabled: !Ui.pinging; clicked => { Logic.ping-all(); } } }
+        Head { reserve: Ds.mini-icon + Ds.s2; glyph: "\u{e8ee}"; title: @tr("Servers"); IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e9e4}"; tooltip: @tr("Test all"); enabled: !Ui.pinging; clicked => { Logic.ping-all(); } } }
         Flickable {
             vertical-stretch: 1;
             content-height: list.preferred-height;
@@ -187,11 +208,11 @@ component SessionW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
         Head { glyph: "\u{e8b5}"; title: @tr("Session"); }
-        Big { text: Ui.session-time; font-size: 22px; }
+        Big { text: Ui.session-time; font-size: root.width < 170px ? 17px : 22px; }
         HorizontalLayout {
             spacing: Ds.s4;
-            Text { text: "↓ " + Ui.down-total; font-size: 13px; color: Theme.on-surface-variant; }
-            Text { text: "↑ " + Ui.up-total; font-size: 13px; color: Theme.on-surface-variant; }
+            Text { text: "↓ " + Ui.down-total; font-size: 13px; color: Theme.on-surface-variant; overflow: elide; horizontal-stretch: 1; }
+            Text { text: "↑ " + Ui.up-total; font-size: 13px; color: Theme.on-surface-variant; overflow: elide; horizontal-stretch: 1; }
         }
     }
 }
@@ -200,7 +221,7 @@ component SitesW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
         Head {
-            glyph: "\u{e8be}"; title: @tr("Sites");
+            reserve: 2 * Ds.mini-icon + 2 * Ds.s2; glyph: "\u{e8be}"; title: @tr("Sites");
             IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e3c9}"; tooltip: @tr("Edit the list"); clicked => { Nav.c = Ui.sites-text; Nav.dialog = "sites"; } }
             IconButton { width: Ds.mini-icon; height: Ds.mini-icon; glyph: "\u{e5d5}"; tooltip: @tr("Check now"); enabled: !Ui.sites-checking; clicked => { Logic.check-sites(); } }
         }
@@ -229,9 +250,9 @@ component SpeedTestW inherits Rectangle {
         Head { glyph: "\u{e9e4}"; title: @tr("Speed test"); }
         HorizontalLayout {
             spacing: Ds.s4;
-            VerticalLayout { Text { text: @tr("Download"); font-size: 11px; color: Theme.on-surface-variant; } Big { text: Ui.speed-down; font-size: 18px; } }
-            VerticalLayout { Text { text: @tr("Upload"); font-size: 11px; color: Theme.on-surface-variant; } Big { text: Ui.speed-up; font-size: 18px; } }
-            VerticalLayout { Text { text: @tr("Ping"); font-size: 11px; color: Theme.on-surface-variant; } Big { text: Ui.speed-ping; font-size: 18px; } }
+            VerticalLayout { horizontal-stretch: 1; Text { text: @tr("Download"); font-size: 11px; color: Theme.on-surface-variant; overflow: elide; } Big { text: Ui.speed-down; font-size: root.width < 300px ? 14px : 18px; } }
+            VerticalLayout { horizontal-stretch: 1; Text { text: @tr("Upload"); font-size: 11px; color: Theme.on-surface-variant; overflow: elide; } Big { text: Ui.speed-up; font-size: root.width < 300px ? 14px : 18px; } }
+            VerticalLayout { horizontal-stretch: 1; Text { text: @tr("Ping"); font-size: 11px; color: Theme.on-surface-variant; overflow: elide; } Big { text: Ui.speed-ping; font-size: root.width < 300px ? 14px : 18px; } }
         }
         if Ui.speed-running: VerticalLayout {
             spacing: Ds.s2;
@@ -276,7 +297,7 @@ component GaugeW inherits Rectangle {
 component UsageW inherits Rectangle {
     VerticalLayout {
         padding: Ds.card; spacing: Ds.s2;
-        Head { glyph: "\u{e26b}"; title: @tr("Usage"); Text { text: Ui.usage-total; font-size: 12px; color: Theme.on-surface-variant; vertical-alignment: center; } }
+        Head { reserve: 96px; glyph: "\u{e26b}"; title: @tr("Usage"); Text { text: Ui.usage-total; font-size: 12px; color: Theme.on-surface-variant; vertical-alignment: center; } }
         bars := Rectangle {
             vertical-stretch: 1;
             property <length> bw: self.width / max(1, Ui.usage.length);
@@ -287,7 +308,7 @@ component UsageW inherits Rectangle {
                 border-radius: min(Ds.s1, self.width / 2);
                 background: Theme.primary.with-alpha(0.35 + 0.65 * b.value);
                 animate height, y { duration: Ds.t-med; easing: cubic-bezier(0.20, 0.00, 0.00, 1.00); }
-                Text { y: parent.height + 2px; text: b.label; font-size: 9px; color: Theme.on-surface-variant; }
+                if bars.bw >= 18px: Text { y: parent.height + 2px; text: b.label; font-size: 9px; color: Theme.on-surface-variant; }
             }
         }
         Text { text: Ui.all-time; font-size: 11px; color: Theme.on-surface-variant; overflow: elide; }
@@ -383,8 +404,9 @@ component Tile inherits Rectangle {
             }
         }
         Rectangle {
-            x: Ds.s3; y: Ds.s3; width: Ds.mini-icon; height: Ds.mini-icon; border-radius: self.width / 2;
+            x: -Ds.s2; y: -Ds.s2; width: 28px; height: 28px; border-radius: self.width / 2;
             background: rm.has-hover ? Theme.error : Theme.error-container;
+            drop-shadow-blur: 6px; drop-shadow-color: #00000040;
             animate background { duration: Ds.t-fast; }
             transform-scale: rm.pressed ? 0.85 : 1;
             animate transform-scale { duration: Ds.t-med; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90); }
@@ -392,8 +414,9 @@ component Tile inherits Rectangle {
             rm := TouchArea { mouse-cursor: pointer; clicked => { Logic.widget-remove(root.w.id); } }
         }
         Rectangle {
-            x: parent.width - self.width - Ds.s3; y: parent.height - self.height - Ds.s3; width: Ds.mini-icon; height: Ds.mini-icon;
+            x: parent.width - self.width + Ds.s2; y: parent.height - self.height + Ds.s2; width: 28px; height: 28px;
             border-radius: self.width / 2; background: Theme.primary;
+            drop-shadow-blur: 6px; drop-shadow-color: #00000040;
             transform-scale: rs.pressed ? 1.15 : (rs.has-hover ? 1.08 : 1);
             animate transform-scale { duration: Ds.t-med; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90); }
             Icon { glyph: "\u{e5d0}"; font-size: 16px; color: Theme.on-primary; transform-rotation: 45deg; }
@@ -482,7 +505,7 @@ export component HomePage inherits Rectangle {
             changed watch => { self.viewport-y = min(0px, self.height - self.content-height); }
             content-height: grid.height + Ds.page;
             grid := Rectangle {
-                x: root.pad; y: 0;
+                x: root.pad; y: Ds.s2; // room for the edit badges that sit on the tiles' corners
                 width: root.width - 2 * root.pad;
                 height: Ui.grid-rows * (root.row-h + root.gap) + (Nav.edit-layout ? 3 * (root.row-h + root.gap) : 0);
                 for w in Ui.widgets: Tile { w: w; cell: root.cell; row-h: root.row-h; gap: root.gap; }

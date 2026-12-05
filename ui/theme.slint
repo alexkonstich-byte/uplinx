@@ -178,6 +178,7 @@ export component Button inherits Rectangle {
     in property <string> glyph;
     in property <int> kind: 0;
     in property <bool> enabled: true;
+    in property <bool> icon-only;     // narrow windows: just the icon (the text shows as a tooltip)
     callback clicked;
     property <color> fg: kind == 0 ? Theme.on-primary : (kind == 1 ? Theme.on-secondary-container : (kind == 4 ? Theme.on-error-container : Theme.primary));
     height: Ds.control;
@@ -198,15 +199,28 @@ export component Button inherits Rectangle {
         background: root.fg.with-alpha(!root.enabled ? 0 : (ta.pressed ? 0.12 : (ta.has-hover ? 0.08 : 0)));
         animate background { duration: Ds.t-fast; }
     }
+    property <bool> bare: root.icon-only && root.glyph != "";
     lay := HorizontalLayout {
-        padding-left: root.glyph != "" ? Ds.s4 : Ds.s5;
-        padding-right: Ds.s5;
+        padding-left: root.bare ? (root.height - 18px) / 2 : (root.glyph != "" ? Ds.s4 : Ds.s5);
+        padding-right: root.bare ? (root.height - 18px) / 2 : Ds.s5;
         spacing: Ds.s2;
         alignment: center;
         if root.glyph != "": Icon { glyph: root.glyph; color: root.fg; font-size: 18px; }
-        Text { text: root.text; color: root.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; animate color { duration: Ds.t-fast; } }
+        if !root.bare: Text { text: root.text; color: root.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; animate color { duration: Ds.t-fast; } }
     }
-    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { tip.close(); root.clicked(); }
+        changed has-hover => { if !self.has-hover { tip.close(); } }
+    }
+    Timer { interval: 600ms; running: root.bare && ta.has-hover; triggered => { tip.show(); } }
+    tip := PopupWindow {
+        x: (root.width - self.width) / 2; y: root.height + Ds.s1;
+        width: tt.preferred-width + 2 * Ds.s2; height: 28px;
+        close-policy: no-auto-close;
+        Surface { radius: Ds.r-xs; background: Theme.inverse-surface; drop-shadow-blur: 0;
+            tt := Text { text: root.text; font-size: 12px; color: Theme.inverse-on-surface; } }
+    }
 }
 
 export component Chip inherits Rectangle {
@@ -241,7 +255,7 @@ export component Segmented inherits HorizontalLayout {
     for o[i] in options: Rectangle {
         height: Ds.control;
         horizontal-stretch: 1;
-        min-width: t.preferred-width + 2 * Ds.s3;
+        min-width: t.preferred-width + 2 * Ds.s2;
         property <bool> sel: i == root.index;
         property <length> round: self.height / 2;
         border-top-left-radius: ta.pressed ? Ds.r-xs : (sel || i == 0 ? round : Ds.r-xs);
@@ -251,7 +265,7 @@ export component Segmented inherits HorizontalLayout {
         animate border-top-left-radius, border-bottom-left-radius, border-top-right-radius, border-bottom-right-radius {
             duration: Ds.t-med; easing: cubic-bezier(0.42, 1.67, 0.21, 0.90);
         }
-        background: sel ? Theme.primary : (ta.pressed ? Theme.surface-container-highest.darker(0.05) : (ta.has-hover ? Theme.surface-container-highest : Theme.surface-container-high));
+        background: sel ? Theme.primary : (ta.pressed ? Theme.on-surface.with-alpha(0.16) : (ta.has-hover ? Theme.on-surface.with-alpha(0.12) : Theme.on-surface.with-alpha(0.07)));
         animate background { duration: Ds.t-fast; }
         t := Text { text: o; font-size: 13px; font-weight: 600; color: sel ? Theme.on-primary : Theme.on-surface-variant; overflow: elide; animate color { duration: Ds.t-fast; } }
         ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
