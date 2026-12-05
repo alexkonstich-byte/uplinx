@@ -138,6 +138,8 @@ impl Shell {
     }
 
     fn tick(&self) {
+        // shown from outside (a second launch, a deep link): start redrawing again, from a full refresh
+        if self.hidden.get() && self.w.window().is_visible() { self.hidden.set(false); self.last_rev.set(0); }
         let rev = self.app.rev.load(Relaxed);
         if rev != self.last_rev.get() {
             self.last_rev.set(rev);
@@ -227,13 +229,15 @@ fn main() -> anyhow::Result<()> {
     if let Some(l) = listener {
         let weak = w.as_weak();
         let a2 = app.clone();
-        win::listen_instances(l, move |lines| {
+        win::listen_instances(l, move |lines, ack| {
             let a2 = a2.clone();
+            // the confirmation is sent from the UI thread: a stuck window never confirms, and the new launch takes over
             let _ = weak.upgrade_in_event_loop(move |w| {
                 let _ = w.show();
                 w.window().set_minimized(false);
                 w.window().with_winit_window(|x| x.focus_window());
                 for l in lines.iter().filter(|l| !l.starts_with("--")) { a2.request_import(l); }
+                ack();
             });
         });
     }

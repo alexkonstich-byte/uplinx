@@ -346,6 +346,19 @@ fn widgets_never_overlap() {
     } }
 }
 
+/// A launch while the port is held by something that never answers must still start (not quietly exit).
+#[test]
+fn launch_starts_when_the_running_instance_is_deaf() {
+    let deaf = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); // never accepts, never answers
+    let port = deaf.local_addr().unwrap().port();
+    unsafe { std::env::set_var("UPLINX_INSTANCE_PORT", port.to_string()); }
+    let t = std::time::Instant::now();
+    let r = crate::win::single_instance(&[]);
+    assert!(r.is_ok(), "the launch gave up instead of starting");
+    assert!(t.elapsed() < std::time::Duration::from_secs(20));
+    drop(deaf);
+}
+
 #[test]
 fn placeholder_addresses_are_a_stub() {
     let n = |addr: &str| ProxyNode { address: addr.into(), ..Default::default() };

@@ -1,3 +1,9 @@
+## Uplinx 2.3.2
+
+**Uplinx always opens**
+- Starting Uplinx while an earlier copy is stuck in the background (for example one left over after installing an update) used to do nothing: the new start handed over to the stuck copy and quit. Now the running copy has to confirm it showed its window; if it doesn't, the stuck copy is closed and Uplinx starts normally.
+- A window brought back by a second start or a link now updates right away.
+
 ## Uplinx 2.3.1
 
 **Subscriptions that only serve some apps**
@@ -51,6 +57,6 @@
 - A short notice on first start: author, MIT licence and terms of use, with a language choice.
 
 **Downloads**
-- `Uplinx-2.3.1.msi` — installs for the current user, no admin rights needed.
-- `Uplinx-2.3.1-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
+- `Uplinx-2.3.2.msi` — installs for the current user, no admin rights needed.
+- `Uplinx-2.3.2-portable-win64.zip` — unpack anywhere and run `Uplinx.exe`.
 - `SHA256SUMS.txt` — checksums.
