@@ -165,10 +165,14 @@ jobs:
           chown -R builder "$GITHUB_WORKSPACE"
           cp -r ~/.cargo /home/builder/.cargo 2>/dev/null || true
           chown -R builder /home/builder
-          sudo -u builder env UPLINX_SRC="$GITHUB_WORKSPACE" bash -c 'cd "$UPLINX_SRC/packaging/arch" && makepkg -f --noconfirm'
+          # makepkg's work folders stay outside the source tree (cargo reads the whole tree)
+          install -d -o builder /tmp/mkpkg /tmp/pkgout
+          sudo -u builder env UPLINX_SRC="$GITHUB_WORKSPACE" BUILDDIR=/tmp/mkpkg PKGDEST=/tmp/pkgout bash -c 'cd "$UPLINX_SRC/packaging/arch" && makepkg -f --noconfirm'
           v=$(grep '^version = ' Cargo.toml | head -1 | cut -d'"' -f2)
           mkdir -p dist
-          cp packaging/arch/uplinx-*-x86_64.pkg.tar.zst dist/
+          cp /tmp/pkgout/uplinx-*-x86_64.pkg.tar.zst dist/
+          pacman -Qip dist/*.pkg.tar.zst
+          pacman -Qlp dist/*.pkg.tar.zst
           cp target/release/uplinx "dist/uplinx-$v-linux-x86_64"
           ls -l dist
 
